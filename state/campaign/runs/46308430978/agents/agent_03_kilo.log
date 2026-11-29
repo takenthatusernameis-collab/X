@@ -1,0 +1,77 @@
+--- Fresh Kilo session attempt 1 ---
+[0m
+> code · free-kilo
+[0m
+[0m→ [0mRead state/LEARNING_STATE.md
+[0m→ [0mRead state/STATE.md
+I'll start by inspecting the durable state to understand the current learning process and history.
+[0m✗ [0mls -la state/ state/campaign/ state/campaign/runs/ 2>/dev/null; echo "---RUNS---"; ls -la state/campaign/runs/46308430978/ 2>/dev/null; echo "---AGENTS---"; ls -la state/campaign/runs/46308430978/agents/ 2>/dev/null failed
+[91m[1mError: [0mThe user has specified a rule which prevents you from using this specific tool call. Here are some of the relevant rules {"permission":"bash","pattern":"*","action":"deny","source":"project"}
+Let me examine the campaign state structure and task history.
+[0m→ [0mRead state/worker_progress.md
+[0m✱ [0mGlob "state/campaign/**/*.json"[90m 20 matches[0m
+Bash is denied. I'll use the dedicated file tools.
+[0m✱ [0mGlob "research/checks/*.py"[90m 32 matches[0m
+[0m✱ [0mGlob "state/**/*.json"[90m 33 matches[0m
+Let me read the campaign task queue and status to understand task history semantics.
+[0m→ [0mRead state/campaign/task_queue.json
+[0m→ [0mRead state/campaign/current_task.json
+[0m→ [0mRead state/campaign/runs/46308430978/campaign_status.json
+Now let me examine the actual research checks to audit for duplicate/near-duplicate work, and read the other agent records.
+[0m→ [0mRead state/activation_status.json
+[0m→ [0mRead research/checks/momentum.py
+[0m→ [0mRead state/campaign/runs/46308430978/agents/agent_01.json
+[0m→ [0mRead research/checks/momentum_lookback_sweep.py[90m [limit=70][0m
+Let me examine the momentum check family for near-duplication and the controller validation semantics.
+[0m→ [0mRead research/checks/momentum_longer_horizon.py[90m [limit=60][0m
+[0m→ [0mRead state/campaign/runs/46308430978/agents/agent_02_validation.json
+[0m→ [0mRead state/campaign/runs/46308430978/agents/agent_01_validation.json
+I have enough evidence. Let me verify the exact current state of the two files I'll touch, then make at most one minimal change.
+[0m→ [0mRead state/LEARNING_STATE.md[90m [limit=10, offset=63][0m
+[0m→ [0mRead state/worker_progress.md
+[0m→ [0mRead research/checks/momentum_sweep.py[90m [limit=30][0m
+[0m→ [0mRead research/checks/momentum_hold_period_sensitivity.py[90m [limit=30][0m
+I have the core evidence. Let me classify the momentum check family by reading their stated objectives (docstrings) to determine distinct vs near-duplicate.
+[0m→ [0mRead research/checks/cross_sectional_momentum.py[90m [limit=28][0m
+[0m→ [0mRead research/checks/momentum_horizon_gap_analysis.py[90m [limit=26][0m
+Let me confirm what `check_signal_integrity` actually validates, to be precise about the gap.
+[0m✱ [0mGrep "def check_signal_integrity"[90m in research/backtest · 1 match[0m
+[0m✱ [0mGrep "def momentum_signals"[90m in research/backtest · 1 match[0m
+Let me read the exact momentum_signals body to confirm the defect precisely.
+[0m→ [0mRead research/backtest/regime_stability.py[90m [limit=20, offset=906][0m
+I have sufficient evidence. Let me record my pre-work notes, then make the single minimal change.
+
+**Notes:**
+1. **Better at learning:** converting each activation into durable evidence that redirects search — chiefly avoiding re-running resolved frontier cells and preserving negative evidence.
+2. **Current constraint:** duplicate-avoidance is implicit (buried in a large prose frontier table + scattered logs), not a cheap explicit gate; the momentum defect invalidated 3 prior "novel" activations because none verified *instrument* validity.
+3. **Uncertainty:** whether the prose-level novelty guard (rule 2 + frontier status) is sufficient, or a minimal explicit guard is warranted — without adding a broad metadata system (out of scope).
+4. **Bounded action:** audit resolved cells + task history for duplicates (done) and decide on ≤1 minimal guard.
+5. **Worth it:** LOW effort/risk, no execution, HIGH downstream leverage.
+
+**Audit result:** Literal resolved cells (MA, reversal, CSRS, vol-targeting, XS-momentum, breakout) are each marked FALSIFIED/"None — cell closed" and were NOT re-run → literal duplicate-prevention works. But the momentum family shows (a) a near-duplicate check pair (`momentum_sweep.py` 3/5/10 vs `momentum_lookback_sweep.py` 3/5/10, same universe/null) and (b) 3 "distinct" activations (37318950814 / 37361000967 / 37394344201) that were *equivalent* because all shared the constant-long signal defect. The guard checks novelty of the *question*, not validity of the *instrument*. One minimal rule addition is warranted.
+[0m
+[0m← [0mEdit state/LEARNING_STATE.md
+Index: /home/runner/work/X/X/state/LEARNING_STATE.md
+===================================================================
+--- /home/runner/work/X/X/state/LEARNING_STATE.md
++++ /home/runner/work/X/X/state/LEARNING_STATE.md
+@@ -67,4 +67,5 @@
+ 4. Do not use OOS results as a process-tuning oracle.
+ 5. Preserve negative and inconclusive evidence.
+ 6. Do not claim a strategy delta worked until its expected effect is actually observed.
+ 7. When there is insufficient evidence, choose UNVERIFIED rather than forcing RETAIN or REVERT.
++8. Instrument integrity precedes novelty: before a new parameter, horizon, or holding-period variant of an existing signal is admitted as a distinct experiment, verify the signal's implementation integrity (non-constant, correct sign/return computation). Otherwise the variant is equivalent work on a possibly-invalid instrument, not a new experiment. Evidence: activation 46308430978 found `momentum_signals` constant-long (mean-log-price defect), so the three prior "novel" momentum activations (37318950814 base, 37361000967 lookback sweep, 37394344201 horizon) were equivalent work on one invalid signal, and `momentum_sweep.py` / `momentum_lookback_sweep.py` are near-duplicate lookback-3/5/10 sweeps on the same universe and null.
+
+[0m
+[0m← [0mWrite state/worker_progress.md
+Wrote file successfully.
+[0m
+Now update the worker progress at this genuine milestone and write the durable handoff record.
+[0m← [0mWrite state/campaign/runs/46308430978/agents/agent_03.json
+Wrote file successfully.
+[0m
+[0m→ [0mRead state/LEARNING_STATE.md[90m [limit=6, offset=68][0m
+[0m→ [0mRead state/worker_progress.md
+Let me verify both edits landed correctly.
+Evidence gate satisfied; stop condition reached. Summary:
+

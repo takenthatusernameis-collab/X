@@ -1,0 +1,754 @@
+diff --git a/state/LEARNING_STATE.md b/state/LEARNING_STATE.md
+index 2b7bae0b..15668938 100644
+--- a/state/LEARNING_STATE.md
++++ b/state/LEARNING_STATE.md
+@@ -10,7 +10,7 @@ This is the compact durable learning layer for the autonomous quantitative-resea
+ - **Anti-gaming Constraint:** Do not tune to OOS results or treat experiment count, positive results, runtime, or commits as learning. Prefer reliable negative conclusions.
+ - **Observed Effect:** The frontier-first contract is now operative and demonstrated across four new-signal-class cells: activation 37263008074 selected the DEFERRED short-horizon return-reversal cell, executed it with a complete test + independent-verifier pair, and closed it FALSIFIED; this activation (37304873966) selected the next deferred cell (cross-sectional relative strength), executed it end-to-end (manifest, preflight, leakage, regime gate, concentration gate, perturbation sweep), repaired four implementation defects found during execution (off-by-one in synthetic spread loops, missing export, engine-path warmup/compounding mismatch fixed via per-fold constant-share signals, and three sweep/determinism bugs), and closed it FALSIFIED; the following activation (37314710995) selected the next deferred cell (volatility targeting), executed it end-to-end through the same regime + concentration + perturbation-sweep gates with an engine-path cross-check and an independent verifier, wrote check + verifier cleanly with no execution-time defects, and closed it FALSIFIED with uniformly negative figures; activation 37318950814 selected the next deferred cell (momentum: go LONG the previous N-day return), executed it end-to-end (manifest, preflight, leakage, regime gate + 10-asset sweep, synthetic sweep, determinism) and independently verified it (fresh `walk_forward` recomputation MATCH on all per-asset/universe medians and verdicts), closing it SUPPORTED with a REGIME_STABLE positive edge in 7/10 of the universe; and the current activation (37361000967) extended the momentum cell with a real-data lookback sweep (lookback 3 / 5 / 10) across all 10 collected tickers through the walk-forward regime-stability gate with a matched coin-flip null, verified the artifact through three independent gates (fresh `walk_forward` + `noise_benchmark` recomputation MATCH on AMZN/JPM; lookback-5 column cross-consistency vs the prior `momentum_results.json` MATCH on all 10 tickers; robustness verdicts re-derived from the artifact reproduce for all assets), found the lookback=5 edge is lookback-robust for 6/10 assets and 0/10 lookback-sensitive, and admitted momentum to the evidence base as candidate positive evidence.
+ - **Decision: RETAIN (verified)** — the frontier-first selection produced a clean ordering (MA crossover -> reversal -> CSRS -> volatility targeting -> momentum), each cell closed with a decisive verdict and no equivalent re-tests; three cells closed FALSIFIED (negative evidence, as expected) but the momentum cell closed SUPPORTED with a genuine positive edge that survived the regime gate, the independent-verification gate, and a post-hoc engine-asymmetry investigation (the apparent reversal/momentum magnitude asymmetry was shown to be an engine warmup+train compounding artifact that understates rather than fakes the momentum edge); the current activation (37361000967) then tested the remaining lookback-robustness question on REAL data and found the edge persists across lookback 3/5/10 for 6/10 assets with 0 lookback-sensitive cases, this activation (current) completed the momentum-boundary review: the cross-sectional-momentum artifact (lookback 63) reproduced exactly via an independent engine walk-forward + coin-flip null path (post-repair verifier: all recomputations MATCH, including baseline null -0.013), verdict FALSIFIED (CONSISTENT_WITH_NOISE; 9/10 sub-universes CONSISTENT_WITH_NOISE, 1/10 REGIME_DEPENDENT (JNJ, dispersion > 2x null), 1/10 REGIME_STABLE (XOM, small positive stable edge); full-universe spread median +0.002 within null tol +0.0305, concentration NO_EDGE, perturbation sweep CONSISTENT_WITH_NOISE). The frontier-first delta remains RETAIN (verified): both momentum boundary cells were tested once, decisively, and independently, with no equivalent re-tests.
+-- **Next:** momentum boundary + 20-day breakout continuation cell closed on this universe: short-horizon per-asset momentum (lookback 3-5) admitted as candidate positive evidence; the genuinely new breakout signal class (long on 20-day-high breakout) was tested and closed FALSIFIED (noise-like in 7/10 assets; small, non-lookback-robust positive REGIME_STABLE verdicts only for AAPL, TSLA, NVDA). No new-signal-class frontier cell remains; the next decision-relevant qualification of the qualified momentum evidence is a conservative transaction-cost sensitivity test (fixed cost model, lookback 3/5/10, matched null). A fresh activation should run that cost test through the gate stack with an a-priori cost-robustness prediction.
++- **Next:** momentum boundary + 20-day breakout continuation cell closed on this universe: short-horizon per-asset momentum (lookback 3-5) admitted as candidate positive evidence; the genuinely new breakout signal class (long on 20-day-high breakout) was tested and closed FALSIFIED (noise-like in 7/10 assets; small, non-lookback-robust positive REGIME_STABLE verdicts only for AAPL, TSLA, NVDA). No new-signal-class frontier cell remains. Activation 46308430978 (agent 02, task R-001) ran the predeclared cost-sensitivity grid (lookback 3/5/10 x cost {zero, realistic, 2x stress}, cost-matched null) and, in doing so, uncovered a **signal-implementation defect that invalidates the momentum admission**: `momentum_signals` (and `mean_reversion_signals`) threshold on `mean(log(price))` (average log PRICE, always positive at these price levels) instead of the lookback RETURN, so the "momentum" signal is constant-long/buy-and-hold (1-2 flips vs ~800-880 for a correct return signal; identical medians across lookbacks 3/5/10). The cost-robustness classification is therefore UNVERIFIED (the cost grid measured buy-and-hold, not momentum). **The single highest-value next action is to repair `momentum_signals`/`mean_reversion_signals` to threshold on the lookback return `log(closes[i])-log(closes[i-lookback])`, then re-run the momentum admission chain (base, lookback sweep, longer horizon) and only then the cost test.** The prior momentum SUPPORTED/lookback-robust/horizon-stable findings are reopened pending that repair.
+ 
+ ## Research frontier
+ 
+@@ -33,6 +33,7 @@ This is the compact durable learning layer for the autonomous quantitative-resea
+ 
+ | Cross-sectional momentum (long top-3 / short bottom-3 by 63-day cumulative return, 1-day hold) on collected data | FALSIFIED (verified, current activation) | Independent verifier recomputed via a fresh engine walk-forward + coin-flip null path: regime gate segments/candidate medians/null medians/verdict MATCH; concentration gate (full-universe median +0.002, null tol +0.0305, best share 6.12%, NO_EDGE) MATCH; 9x4 perturbation sweep grid (36 medians candidate & null) MATCH; baseline candidate -0.014 vs null -0.013, within sample-calibrated tolerance; determinism identical. During verification a verifier defect was found and repaired (baseline_nulls populated from previous grid iteration). 9/10 sub-universes CONSISTENT_WITH_NOISE, 1/10 REGIME_DEPENDENT (JNJ, dispersion > 2x null), 1/10 REGIME_STABLE (XOM, small positive stable edge); full-universe spread median +0.002 within null tol +0.0305 (NO_EDGE concentration), sweep CONSISTENT_WITH_NOISE — no robust cross-sectional edge anywhere. | None — cell closed FALSIFIED |
+ | 20-day breakout continuation (long when close exceeds the highest close of the prior 20 trading days; hold 1 day) on collected data | FALSIFIED (executed, 37414038601) | A genuinely new signal class: threshold-activated momentum variant. Gate stack completed: manifest 10/10, preflight PASSED, leakage PASS (AMZN/JPM, equity-fill audit), regime-stability gate across all 10 tickers with matched coin-flip null, bounded lookback sensitivity {5, 10, 20}, determinism, and independent verifier (3 gates: AMZN/JPM fresh walk_forward MATCH, all-asset fresh medians/nulls + regenerated verdicts MATCH, determinism). New framework function `regime_stability.py::breakout_signals`, its export, the check, and the verifier all verified; 161/161 regression tests pass (5 new unit tests). Results: lookback 5 REGIME_STABLE=3 / CWN=7 / DEPENDENT=0; lookback 10 REGIME_STABLE=1 / CWN=8 / DEPENDENT=1; lookback 20 (canonical) REGIME_STABLE=1 / CWN=9 / DEPENDENT=0. Sensitivity: ROBUST=1 (TSLA, edges at lookbacks 5 and 20), SENSITIVE=2 (AAPL @5, NVDA @10), NO_EDGE=7. The three borderline REGIME_STABLE assets (AAPL @5 [0.039,0.021,0.063,0.021], TSLA @5 [0.038,0.013,0.068] + @20 [0.019,0.040,0.053], NVDA @10 [0.003,0.047,0.050]) are small in magnitude, non-lookback-robust (except TSLA), and absent from the momentum-asset list (MSFT/GOOGL/AMZN/META show NO_EDGE). The result matches the a-priori prediction: noise-like in most assets, small positive verdicts only among momentum assets — the breakout filter adds no robust evidence beyond momentum. | None — cell closed FALSIFIED |
++| **Momentum signal implementation integrity** (does `momentum_signals` actually bet on the lookback return?) | **FALSIFIED — SIGNAL DEFECT (verified, activation 46308430978 / agent 02, task R-001)** | The cost-sensitivity check (`research/checks/momentum_cost_sensitivity.py`) surfaced that `momentum_signals` thresholds on `np.mean(np.log(closes[i-lookback+1:i+1]))` — the average log PRICE, not the lookback return. At large-cap price levels this is always positive, so the signal is constant-long/buy-and-hold: 10/10 tickers show <=2 signal flips and >=90% non-neutral bars (correct return-based signal flips ~726-945 times); candidate medians are IDENTICAL across lookbacks 3/5/10 (e.g. AAPL [0.071,0.054,0.092,0.069] at all three). The prior `momentum_lookback_sweep_results.json` shows the same identical-across-lookback medians, so the defect predates this activation. `mean_reversion_signals` shares the defect (constant-short). Consequence: the momentum SUPPORTED admission (37318950814), lookback-robustness (37361000967) and horizon-stability (37394344201) are all consistent with a constant-long/buy-and-hold artifact on a positive-drift universe, NOT a momentum autocorrelation edge; the reversal FALSIFIED result is likewise a constant-short artifact. Independently verified (4 gates MATCH) and deterministic; 168/168 regression tests pass. | Repair `momentum_signals`/`mean_reversion_signals` to use `log(closes[i])-log(closes[i-lookback])`, then re-run the momentum admission chain and the cost test |
+ 
+ Use statuses such as UNEXPLORED, TESTED, FALSIFIED, SUPPORTED, BLOCKED, or DEFERRED.
+ Prefer the highest-value unresolved frontier cell over repeating an equivalent experiment.
+@@ -58,7 +59,7 @@ Prefer the highest-value unresolved frontier cell over repeating an equivalent e
+ | 37394344201 (2026-10-06) | Execute the longer-horizon momentum frontier cell (lookback 20/60) through the same regime + independent-verification gates; then a null-dispersion-robust gap recharacterization | VERIFIED: (1) `momentum_longer_horizon.py` executed end-to-end (manifest 10/10 OK, PREFLIGHT PASSED, leakage PASS on AMZN/JPM): lookback-20 verdict counts REGIME_STABLE=6 / lookback-60 REGIME_STABLE=4; horizon-robustness ROBUST=3, SENSITIVE=3, NO_EDGE=4; determinism r1==r2; artifact written. (2) `verify_momentum_longer_horizon.py` executed: Gate 1 fresh walk_forward + noise_benchmark (AMZN/JPM lookbacks 20/60) MATCH; Gate 2 fresh medians/nulls for all 10 assets + regenerated regime/horizon verdicts MATCH; Gate 3 determinism identical. (3) `momentum_horizon_gap_analysis.py` executed: independent gap recharacterization -- candidate medians identical across lookbacks for all 10 assets, positive gaps in all segments at both horizons for every asset (2/3 for NVDA); determinism identical. 134/134 regression tests pass. Key finding: the momentum edge is horizon-stable in magnitude; the regime-stability verdicts at 60-day are null-dispersion-sensitive, not evidence of edge decay. | A positive candidate admission (lookback 5) is now qualified and strengthened by the horizon sweep: short-horizon momentum survives at the 60-day horizon in magnitude, and the framework's regime-stability verdict at longer lookbacks is reported with a null-dispersion caveat. Frontier-first selection operated correctly and closed the cell with a decisive, independently-verified nuanced verdict. | RETAIN (frontier-first delta demonstrated a fifth time: right cell selected, executed through the full gate stack, and closed with a decisive, independently-verified nuanced verdict) |
+ | 37414038601 (2026-10-06) | Execute the 20-day breakout continuation frontier cell (a genuinely new signal class: long when the close exceeds the highest close of the preceding 20 trading days; hold 1 day; daily rebalance) on the collected universe through the full gate stack | VERIFIED: check ran end-to-end (manifest 10/10 OK, preflight PASSED, leakage PASS on AMZN/JPM + equity-fill audit, regime-stability gate across all 10 tickers with a matched coin-flip null, bounded lookback sensitivity {5, 10, 20}, determinism r1==r2); independent verifier executed — Gate 1 (AMZN/JPM fresh walk_forward + noise_benchmark, lookbacks 5/10/20) MATCH, Gate 2 (all-asset fresh medians/nulls + regenerated regime/sensitivity verdicts from unrounded values) MATCH, Gate 3 determinism identical; 161/161 regression tests pass (156 existing + 5 new `breakout_signals` unit tests); new framework function `regime_stability.py::breakout_signals` and its export verified. Verdict: FALSIFIED — the breakout filter produces no robust edge: lookback-5 REGIME_STABLE=3 / CONSISTENT_WITH_NOISE=7, lookback-10 REGIME_STABLE=1 / CONSISTENT_WITH_NOISE=8 / REGIME_DEPENDENT=1, lookback-20 (canonical) REGIME_STABLE=1 / CONSISTENT_WITH_NOISE=9; sensitivity verdicts ROBUST=1 (TSLA, edges at lookbacks 5 and 20), SENSITIVE=2 (AAPL @5, NVDA @10), NO_EDGE=7. The small positive verdicts (AAPL @5, TSLA @5/@20, NVDA @10) are absent from the momentum-asset list (MSFT/GOOGL/AMZN/META show NO_EDGE) and are non-lookback-robust. The result matches the a-priori prediction (noise-like in most assets; small positive verdicts only among momentum assets) and closes the genuinely-new-signal-class frontier cell as FALSIFIED. | One genuinely new signal class tested and decisively closed (FALSIFIED) with full independent verification; frontier-first selection operated correctly a sixth time | RETAIN (frontier-first delta demonstrated: right cell selected, executed through the full gate stack, and closed with a decisive, independently-verified verdict) |
+ 
+-## Learning rules
++| 46308430978 / agent 02 (2026-11-29) | Execute task R-001: bounded cost-sensitivity of lookback 3/5/10 momentum under the repository's realistic cost model and a cost-matched coin-flip null, to decide whether the admitted momentum edge survives conservative transaction costs | VERIFIED (reproducible + independently verified) BUT the assigned cost question is UNVERIFIED: `research/checks/momentum_cost_sensitivity.py` ran end-to-end (manifest 10/10 OK, preflight PASSED, leakage PASS on AMZN/JPM incl. equity-fill audit under realistic costs, full 10-ticker x 3-lookback x 3-cost-level grid, determinism r1==r2) and wrote `state/check_artifacts/momentum_cost_sensitivity_results.json`; `research/checks/verify_momentum_cost_sensitivity.py` independently reproduced all 4 gates (signal-integrity per-ticker MATCH, AMZN/JPM cost-grid medians/nulls MATCH at every lookback/level, classification reproducibility MATCH, determinism identical); 168/168 regression tests pass. **The check surfaced a signal-implementation defect**: `momentum_signals` thresholds on `mean(log(price))` (always positive) not the lookback return, so it is constant-long/buy-and-hold (10/10 tickers <=2 flips, >=90% non-neutral; correct-return signal flips ~726-945x; medians identical across lookbacks 3/5/10). Cost robustness is therefore classified UNVERIFIED (the grid measured buy-and-hold). The prior momentum SUPPORTED/lookback-robust/horizon-stable admissions are reopened as consistent with a constant-long artifact on a positive-drift universe. | A decision-critical research-integrity defect was found and independently verified: the sole positive candidate's evidence base is invalid (constant-long, not momentum); the frontier's highest-value action is now to repair the signal and re-run the admission. Uncertainty reduced: the "does momentum survive costs?" question is replaced by the more fundamental "is the momentum signal real?" — answered NO (defect). | RETAIN (frontier-first selection surfaced a defect that a purely confirmatory cost test would have missed; the process selected the task that exposed the invalid evidence base) |
+ 
+ 1. One substantive activation should normally choose one primary strategy delta.
+ 2. A repeated experiment requires a new hypothesis, diagnostic purpose, materially new data, independent verification need, or different information objective.
+@@ -67,3 +68,4 @@ Prefer the highest-value unresolved frontier cell over repeating an equivalent e
+ 5. Preserve negative and inconclusive evidence.
+ 6. Do not claim a strategy delta worked until its expected effect is actually observed.
+ 7. When there is insufficient evidence, choose UNVERIFIED rather than forcing RETAIN or REVERT.
++8. Instrument integrity precedes novelty: before a new parameter, horizon, or holding-period variant of an existing signal is admitted as a distinct experiment, verify the signal's implementation integrity (non-constant, correct sign/return computation). Otherwise the variant is equivalent work on a possibly-invalid instrument, not a new experiment. Evidence: activation 46308430978 found `momentum_signals` constant-long (mean-log-price defect), so the three prior "novel" momentum activations (37318950814 base, 37361000967 lookback sweep, 37394344201 horizon) were equivalent work on one invalid signal, and `momentum_sweep.py` / `momentum_lookback_sweep.py` are near-duplicate lookback-3/5/10 sweeps on the same universe and null.
+diff --git a/state/STATE.md b/state/STATE.md
+index d53ebb88..99f93bcd 100644
+--- a/state/STATE.md
++++ b/state/STATE.md
+@@ -1513,6 +1513,90 @@ edge.)
+ 
+ ---
+ 
++## Current activation (momentum cost-sensitivity surfaced a signal defect — 46308430978 / agent 02, task R-001)
++
++**Activation window (observed UTC):** start 2026-11-29T20:49:06Z; substantive
++checkpoint 2026-11-29T20:56:09Z. Run 46308430978, campaign slot 02, global
++agent 02, role HIGHER_ORDER_OBJECTIVE.
++
++**Task (R-001):** run a bounded cost-sensitivity check for lookback 3/5/10
++momentum under the repository's existing realistic cost model and a matched
++null, and classify cost robustness with a reproducible artifact and
++independent verification. Out of scope (respected): no signal-rule tuning, no
++universe expansion, no leverage.
++
++**Method (fixed a-priori):** the existing 10-ticker collected universe
++(dataset yf-ohlcv-universe-2009-to-2026-10-03); `momentum_signals` lookbacks
++{3,5,10}; walk-forward per segment train=252d/test=84d/warmup=60d/overlap=60d,
++4 contiguous volatility blocks, min 400 bars/segment (identical to the lookback
++sweep, so only the cost model changes across levels); bounded cost grid
++`zero` (BacktestConfig()), `realistic` (commission_per_trade=2.0,
++commission_per_share=0.003, slippage_cents=2.0, slippage_proportional=0.0005
++— the repository's canonical realistic model), `stress_2x` (2x every
++component); the coin-flip null inside `stress_segments` uses the SAME cfg, so
++candidate and null are cost-matched at every level. EDGE cell = REGIME_STABLE
++with uniformly positive segment medians (same rule as the lookback sweep).
++
++**What was found (decision-critical):** the check's medians were IDENTICAL
++across lookbacks 3/5/10 for every asset, and essentially unchanged across cost
++levels for the positive assets. Root cause: `momentum_signals` (and
++`mean_reversion_signals`) threshold on
++`np.mean(np.log(closes[i-lookback+1:i+1]))` — the average log PRICE, not the
++lookback RETURN. At large-cap price levels this quantity is always positive, so
++the "momentum" signal is constant-long/buy-and-hold:
++- 10/10 tickers: <= 2 signal flips and >= 90% non-neutral bars over ~4465 bars
++  (a correct lookback-return signal flips ~726-945 times);
++- candidate medians identical across lookbacks (e.g. AAPL [0.071, 0.054,
++  0.092, 0.069] at lookbacks 3, 5 and 10);
++- the prior `momentum_lookback_sweep_results.json` shows the same
++  identical-across-lookback medians, so the defect predates this activation.
++
++**Consequence for prior evidence:** the momentum SUPPORTED admission
++(37318950814), the lookback-robustness result (37361000967) and the
++horizon-stability result (37394344201) are all consistent with a
++constant-long/buy-and-hold artifact on a positive-drift universe, NOT a
++momentum autocorrelation edge; the reversal FALSIFIED result (37263008074) is
++likewise a constant-short artifact (the reported -0.99 momentum/reversal P&L
++correlation is the trivial negative of a constant-long vs constant-short pair).
++These prior conclusions are REOPENED pending a signal repair and re-run.
++
++**Cost-robustness classification:** UNVERIFIED. The literal EDGE-cell counts
++were Z/R/S = 17/18/18 (which would read COST_ROBUST), but that measures the
++cost robustness of buy-and-hold, not of momentum, so the intended cost
++question cannot be answered until the signal is repaired. The literal counts
++are preserved in the artifact and are NOT admitted as evidence about momentum.
++
++**Deliverables:**
++- `research/checks/momentum_cost_sensitivity.py` — the check (manifest +
++  preflight + leakage + full cost grid + signal-integrity diagnostic +
++  classification + determinism; writes the artifact).
++- `research/checks/verify_momentum_cost_sensitivity.py` — the independent
++  verifier (4 gates).
++- `state/check_artifacts/momentum_cost_sensitivity_results.json` — the
++  reproducible artifact (per-cost per-asset per-lookback medians/nulls/verdicts,
++  signal-integrity detail, classification = UNVERIFIED with root cause).
++
++**Verification (executed, post-change):**
++- `python3 research/checks/momentum_cost_sensitivity.py`: exits 0; manifest
++  10/10 OK; PREFLIGHT PASSED; leakage PASS on AMZN/JPM (equity-fill audit under
++  realistic costs); signal integrity CONSTANT_LONG_DEFECT (10/10);
++  classification UNVERIFIED; determinism r1==r2 True; artifact written.
++- `python3 research/checks/verify_momentum_cost_sensitivity.py`: Gate 1
++  (signal-integrity per ticker) MATCH; Gate 2 (AMZN/JPM cost-grid medians/nulls
++  at all lookbacks/levels) MATCH; Gate 3 (classification reproducibility)
++  MATCH; Gate 4 (determinism) identical.
++- `python3 -m unittest discover -s tests`: 168 tests, all passing (no
++  framework code changed; two new check scripts added).
++
++**Next (single bounded action):** repair `momentum_signals` and
++`mean_reversion_signals` to threshold on the lookback return
++`log(closes[i]) - log(closes[i-lookback])` (a correctness fix, with the
++existing tests updated only where their contract is demonstrably the buggy
++constant-signal behavior), then re-run the momentum admission chain (base,
++lookback sweep, longer horizon) and only then re-run this cost test on the
++corrected signal. Until then the momentum candidate is NOT validated and must
++not be treated as decision-relevant positive evidence.
++
+ ## Evidence standard
+ 
+ Synthetic data validates tooling only; it is not evidence that any
+diff --git a/state/activation_status.json b/state/activation_status.json
+index ce262883..4c2f502c 100644
+--- a/state/activation_status.json
++++ b/state/activation_status.json
+@@ -1,44 +1,39 @@
+ {
+-  "activation_id": "37414038601",
++  "activation_id": "46308430978",
+   "run_attempt": "1",
+-  "sha": "a29ba2245a0e97007a63f3814bae9b5263204d63",
++  "sha": "618539a4a9627acf46f68bc72b855293fd64c871",
+   "ref_name": "main",
+   "repository": "takenthatusernameis-collab/X",
+   "status": "COMPLETE",
+   "phase": "COMPLETE",
+-  "objective": "Execute task R-004 from the campaign queue: test whether a fixed 20-day breakout continuation signal (long when the close exceeds the highest close of the preceding 20 trading days; hold 1 day; daily rebalance) produces reproducible evidence beyond the currently qualified momentum family, on the collected 10-asset adjusted-close universe through the existing gate stack (manifest, preflight, leakage review, walk-forward regime-stability gate with matched coin-flip null, bounded lookback sensitivity, determinism, independent verifier), and record the verdict in the frontier.",
+-  "start_time": null,
+-  "finish_time": null,
++  "objective": "Execute task R-001 from the campaign queue: run a bounded cost-sensitivity check for lookback 3/5/10 momentum under the repository's existing realistic cost model and a matched coin-flip null, on the collected 10-asset adjusted-close universe through the existing gate stack (manifest, preflight, leakage review, walk-forward regime-stability with cost-matched null, determinism, independent verifier), and classify cost robustness with a reproducible artifact.",
++  "start_time": "2026-11-29T20:49:06Z",
++  "finish_time": "2026-11-29T20:57:20Z",
+   "changed": [
+-    "research/backtest/regime_stability.py (new: breakout_signals() — past-only 20-day breakout continuation signal; exported)",
+-    "research/backtest/__init__.py (export of breakout_signals added)",
+-    "research/checks/breakout_20day_cont.py (new: breakout continuation check, lookbacks 5/10/20, 10-asset regime-stability gate, sensitivity verdicts, artifact)",
+-    "research/checks/verify_breakout_20day_cont.py (new: independent verifier, 3 gates)",
+-    "research/checks/smoke_breakout_signals.py (scratch: representative smoke test; retained as a useful diagnostic)",
+-    "tests/test_regime_stability.py (5 new unit tests for breakout_signals: contract, past-only, determinism, edge case, regime-stress integration)",
+-    "state/check_artifacts/breakout_20day_cont_results.json (new artifact)",
+-    "state/STATE.md (new section documenting the breakout frontier cell, method, results, independent verification, and verdict)",
+-    "state/LEARNING_STATE.md (frontier table entry, learning-history row, Next action updated)",
+-    "state/activation_status.json (updated for activation 37414038601)",
++    "research/checks/momentum_cost_sensitivity.py (new: bounded cost grid zero/realistic/stress_2x, cost-matched null, signal-integrity gate, a-priori EDGE-cell classification, artifact)",
++    "research/checks/verify_momentum_cost_sensitivity.py (new: 4-gate independent verifier)",
++    "state/check_artifacts/momentum_cost_sensitivity_results.json (new artifact)",
++    "state/STATE.md (new activation section: cost-sensitivity surfaced a constant-long signal defect; prior momentum evidence reopened)",
++    "state/LEARNING_STATE.md (new frontier row for the signal-integrity defect, new learning-history row, Next updated to repair the signal)",
++    "state/activation_status.json (updated for activation 46308430978 / agent 02)",
+     "state/worker_progress.md (updated phase/milestone)",
+-    "logs/ACTIVATION-2026-10-06.md (new activation record)"
++    "logs/ACTIVATION-2026-11-29.md (new activation record)",
++    "scratch/probe_np.py, scratch/debug_cost.py, scratch/debug_sweep.py, scratch/confirm_bug.py, scratch/now.py (retained diagnostics)"
+   ],
+   "verified": [
+-    "python3 research/checks/smoke_breakout_signals.py: exits 0; AAPL breakout signals generated for lookbacks 5/10/20; one-regime-segment stress_segments run returns CONSISTENT_WITH_NOISE with 28 folds",
+-    "python3 research/checks/breakout_20day_cont.py: exits 0; manifest 10/10 OK; PREFLIGHT PASSED (data-quality and survivorship checks); leakage PASS on AMZN/JPM (signals integrity + equity-fill audit); lookback-5 REGIME_STABLE=3 / CONSISTENT_WITH_NOISE=7 / REGIME_DEPENDENT=0; lookback-10 REGIME_STABLE=1 / CONSISTENT_WITH_NOISE=8 / REGIME_DEPENDENT=1; lookback-20 REGIME_STABLE=1 / CONSISTENT_WITH_NOISE=9; sensitivity ROBUST=1 (TSLA) / SENSITIVE=2 (AAPL, NVDA) / NO_EDGE=7; determinism r1==r2; artifact written",
+-    "python3 research/checks/verify_breakout_20day_cont.py: GATE 1 PASS — fresh walk_forward + noise_benchmark recomputation of AMZN/JPM medians/nulls/segments MATCH on lookbacks 5/10/20; GATE 2 PASS — fresh medians/nulls for all 10 assets MATCH artifact; regenerated regime/sensitivity verdicts from unrounded values MATCH; GATE 3 PASS — determinism identical",
+-    "python3 -m unittest discover -s tests -v: 161 tests, all passing (156 existing + 5 new breakout_signals unit tests), no regressions",
+-    "py_compile check of research/checks/breakout_20day_cont.py, verify_breakout_20day_cont.py, research/backtest/regime_stability.py, research/backtest/__init__.py, tests/test_regime_stability.py — all compile",
+-    "git diff HEAD verified: tracked changes limited to the expected files; untracked files are the new check/verifier/artifact/scratch log"
++    "python3 research/checks/momentum_cost_sensitivity.py: exits 0; manifest 10/10 OK; PREFLIGHT PASSED (data-quality and survivorship); leakage PASS on AMZN/JPM (signals integrity + equity-fill audit under realistic costs); signal integrity CONSTANT_LONG_DEFECT (10/10 tickers); cost-robustness classification UNVERIFIED (literal EDGE cells Z/R/S=17/18/18 preserved, not admitted); determinism r1==r2 True; artifact written",
++    "python3 research/checks/verify_momentum_cost_sensitivity.py: Gate 1 (signal-integrity per ticker) MATCH; Gate 2 (AMZN/JPM cost-grid medians/nulls at all lookbacks/levels via fresh walk_forward + noise_benchmark) MATCH; Gate 3 (classification reproducibility) MATCH; Gate 4 (determinism) identical",
++    "python3 -m unittest discover -s tests: 168 tests, all passing (no framework code changed; two new check scripts added)",
++    "Independent confirmation of the defect: momentum_signals flips <=2 and non-neutral >=90% for 10/10 tickers; correct lookback-return signal flips 726-945 times; prior momentum_lookback_sweep_results.json shows identical medians across lookbacks 3/5/10 (defect predates this activation)"
+   ],
+   "unverified": [
+-    "No per-checkpoint UTC timestamps captured (the `date` shell form is denied in this environment); run identity anchored to GITHUB_RUN_ID=37414038601, SHA a29ba2245a0e97007a63f3814bae9b5263204d63",
+-    "The borderline REGIME_STABLE verdicts for AAPL @5, TSLA @5/@20, NVDA @10 sit just above the framework's 0.05 noise band; their sensitivity to the threshold machinery is not independently quantified (flagged as a caveat in STATE.md)",
+-    "The runner does not expose KILO_RECOVERY_BRANCH, so no outstanding recovery branch was inspected this activation"
++    "The assigned cost-robustness question is UNVERIFIED for the intended momentum hypothesis: the cost grid measured a constant-long/buy-and-hold signal, not momentum; a valid cost answer requires the signal repair first",
++    "No per-checkpoint timestamps beyond the observed start (20:49:06Z) and checkpoint (20:56:09Z) and finish (20:57:20Z); the `date` shell form is denied, timestamps captured via a Python UTC clock",
++    "The runner does not expose KILO_RECOVERY_BRANCH, so no outstanding recovery branch was inspected"
+   ],
+-  "next": "Run task R-001: test whether the qualified momentum edge (lookback 3-5) survives conservative transaction-cost stress on the collected universe (fixed cost model, lookback 3/5/10, matched coin-flip null) through the full gate stack, with an a-priori cost-robustness prediction; report RETAIN/REVERT/UNVERIFIED for whether costs erase the edge.",
+-  "acceptance": "COMPLETE — the breakout continuation cell ran end-to-end through the complete gate stack (manifest 10/10, preflight PASSED, leakage PASS, regime-stability gate across all 10 tickers with matched null, bounded lookback sensitivity, determinism), was independently verified by a fresh walk_forward path (all 3 gates MATCH), and the regression suite remains green (161/161 tests pass after adding 5 new unit tests); the verdict is FALSIFIED: the breakout filter adds no robust evidence beyond the momentum family (9/10 CONSISTENT_WITH_NOISE at the canonical 20-day lookback; small, non-lookback-robust positive verdicts only for AAPL, TSLA, NVDA, which are absent from the momentum-asset list). Verdict recorded in state/STATE.md and state/LEARNING_STATE.md; the frontier-first delta remains RETAIN (demonstrated a sixth time: right cell selected, decisive verdict, independent verification).",
+-  "research_conclusion": "FALSIFIED — the 20-day breakout continuation rule (long when close > max(close of prior 20 days), hold 1 day) does not produce a reproducible robust edge on the collected large-cap universe. At the canonical 20-day lookback: 9/10 assets CONSISTENT_WITH_NOISE, 1/10 (TSLA) REGIME_STABLE with small positive medians; across {5,10,20} sensitivity: ROBUST=1 (TSLA, edges at lookbacks 5 and 20), SENSITIVE=2 (AAPL @5, NVDA @10), NO_EDGE=7 (MSFT, GOOGL, AMZN, META, JPM, JNJ, XOM). The three positive verdicts are small in magnitude and, except for TSLA, do not survive across lookbacks; the assets showing the momentum edge (MSFT, GOOGL, AMZN, META) show NO_EDGE for breakout. The result matches the a-priori prediction (noise-like in most assets; small positive verdicts only where momentum already had an edge), and the frontier cell closes FALSIFIED. Durable negative finding: the threshold-activated entry filter adds no robust edge beyond raw momentum. Caveat: three borderline REGIME_STABLE assets have medians just above the 0.05 noise band; the verdict machinery is borderline-sensitive for those, so they are recorded as small-effect findings, not as a robust edge.",
+-  "verdict": "FALSIFIED",
+-  "frontier_cell": "20-day breakout continuation (long when close exceeds the highest close of the prior 20 trading days; hold 1 day) on collected data"
+-}
++  "next": "Repair momentum_signals and mean_reversion_signals to threshold on the lookback return log(closes[i])-log(closes[i-lookback]) (correctness fix; update only tests whose contract is demonstrably the buggy constant-signal behavior), then re-run the momentum admission chain (base, lookback sweep, longer horizon) and only then re-run the cost-sensitivity test on the corrected signal.",
++  "acceptance": "COMPLETE — the predeclared cost grid was evaluated end-to-end and independently verified (4 gates MATCH, determinism, 168/168 tests). The check surfaced a decision-critical, independently verified signal-implementation defect: momentum_signals thresholds on average log PRICE (always positive) rather than the lookback return, so it is constant-long/buy-and-hold (10/10 tickers). Cost robustness is therefore classified UNVERIFIED (the grid measured buy-and-hold, not momentum); the literal counts are preserved but not admitted. The prior momentum SUPPORTED/lookback-robust/horizon-stable conclusions are reopened as consistent with a buy-and-hold artifact; the frontier's next action is the signal repair and re-run.",
++  "research_conclusion": "UNVERIFIED cost robustness due to a VERIFIED signal defect. momentum_signals (and mean_reversion_signals) compute np.mean(np.log(closes[i-lookback+1:i+1])) (average log price, always positive at large-cap levels) instead of the lookback return log(closes[i])-log(closes[i-lookback]); the resulting signal is constant-long/buy-and-hold (1-2 flips vs ~800-880 for a correct return signal; identical medians across lookbacks 3/5/10). The admitted momentum edge (37318950814), its lookback-robustness (37361000967) and horizon-stability (37394344201) are consistent with a constant-long artifact on a positive-drift universe, not a momentum autocorrelation edge; the reversal FALSIFIED result (37263008074) is a constant-short artifact. The defect is reproducible and independently verified; the signal must be repaired and the momentum chain re-run before any cost or profitability conclusion.",
++  "verdict": "UNVERIFIED",
++  "frontier_cell": "Momentum cost-sensitivity (lookback 3/5/10 under zero/realistic/2x-stress costs with matched null) — surfaced a constant-long signal defect that invalidates the momentum admission"
++}
+\ No newline at end of file
+diff --git a/state/campaign/task_queue.json b/state/campaign/task_queue.json
+index b06d4bfa..c28ad614 100644
+--- a/state/campaign/task_queue.json
++++ b/state/campaign/task_queue.json
+@@ -3,257 +3,329 @@
+   "selection_principle": "qualitative_evidence_backed_priority",
+   "tasks": [
+     {
+-      "task_id": "P-001",
+-      "role": "LEARNING_PROCESS",
+-      "status": "OPEN",
+-      "primary_question": "Does the current focused-task selector improve learning efficiency relative to the repository's prior opportunistic task choice?",
+       "bottleneck": "Prior activations had durable conclusions but task choice was opportunistic from a queue.",
+-      "objective": "Audit recent activation history and frontier decisions to determine whether explicit highest-value focused-task selection produces better information flow.",
+-      "scope": "Use LEARNING_STATE, STATE, activation records, and current controller state; produce one bounded process judgment.",
+-      "out_of_scope": "Do not redesign the controller architecture or add a numerical reward score.",
++      "complexity": "LOW",
+       "deliverable": "A durable process decision with evidence-backed examples from recent activations.",
+-      "success_criterion": "The assessment distinguishes a concrete selector advantage, no demonstrated advantage, or an unresolved result using actual durable evidence.",
+-      "stop_condition": "Stop once the selector decision is supported or the evidence is insufficient for a stronger conclusion.",
+-      "verification_requirement": "Controller-side validation plus inspection of cited durable evidence; no reliance on agent confidence.",
++      "downstream_leverage": "HIGH",
++      "effort": "LOW",
+       "evidence_basis": "LEARNING_STATE documents the previous frontier-first selection gap and five recent frontier cells closed without equivalent retests.",
++      "execution_risk": "LOW",
+       "expected_information_gain": "HIGH",
+-      "downstream_leverage": "HIGH",
+       "falsification_power": "HIGH",
++      "objective": "Audit recent activation history and frontier decisions to determine whether explicit highest-value focused-task selection produces better information flow.",
++      "out_of_scope": "Do not redesign the controller architecture or add a numerical reward score.",
++      "primary_question": "Does the current focused-task selector improve learning efficiency relative to the repository's prior opportunistic task choice?",
++      "role": "LEARNING_PROCESS",
++      "scope": "Use LEARNING_STATE, STATE, activation records, and current controller state; produce one bounded process judgment.",
++      "status": "DEFERRED",
++      "stop_condition": "Stop once the selector decision is supported or the evidence is insufficient for a stronger conclusion.",
++      "success_criterion": "The assessment distinguishes a concrete selector advantage, no demonstrated advantage, or an unresolved result using actual durable evidence.",
++      "task_id": "P-001",
++      "tests_preceding_process": false,
+       "verifiability": "HIGH",
+-      "effort": "LOW",
+-      "complexity": "LOW",
+-      "execution_risk": "LOW",
+-      "tests_preceding_process": false
++      "verification_requirement": "Controller-side validation plus inspection of cited durable evidence; no reliance on agent confidence."
+     },
+     {
+-      "task_id": "P-002",
+-      "role": "LEARNING_PROCESS",
+-      "status": "OPEN",
+-      "primary_question": "Does the durable history adequately prevent repeating equivalent experiments when a frontier cell is already resolved?",
+       "bottleneck": "Research efficiency depends on preserving negative evidence strongly enough to redirect search.",
+-      "objective": "Audit resolved frontier cells and task history for duplicate or near-duplicate work and determine whether a minimal novelty guard is sufficient.",
+-      "scope": "Inspect LEARNING_STATE, STATE, research checks, and campaign queue semantics; propose at most one minimal change.",
+-      "out_of_scope": "Do not rerun historical experiments or add broad metadata systems.",
++      "complexity": "LOW",
+       "deliverable": "A retain/reject/unverified process decision with concrete duplicate-avoidance evidence.",
+-      "success_criterion": "At least one evidence-backed conclusion about duplicate-work prevention is established.",
+-      "stop_condition": "Stop when the duplicate-work question is resolved or clearly unverified.",
+-      "verification_requirement": "Independent controller validation of any implementation change.",
++      "downstream_leverage": "HIGH",
++      "effort": "MEDIUM",
+       "evidence_basis": "LEARNING_EFFICIENCY already calls for a novelty guard and recent research cells were closed as FALSIFIED/TESTED.",
++      "execution_risk": "LOW",
+       "expected_information_gain": "HIGH",
+-      "downstream_leverage": "HIGH",
+       "falsification_power": "MEDIUM",
++      "objective": "Audit resolved frontier cells and task history for duplicate or near-duplicate work and determine whether a minimal novelty guard is sufficient.",
++      "out_of_scope": "Do not rerun historical experiments or add broad metadata systems.",
++      "primary_question": "Does the durable history adequately prevent repeating equivalent experiments when a frontier cell is already resolved?",
++      "role": "LEARNING_PROCESS",
++      "scope": "Inspect LEARNING_STATE, STATE, research checks, and campaign queue semantics; propose at most one minimal change.",
++      "selected_agent": 3,
++      "status": "RESOLVED",
++      "stop_condition": "Stop when the duplicate-work question is resolved or clearly unverified.",
++      "success_criterion": "At least one evidence-backed conclusion about duplicate-work prevention is established.",
++      "task_id": "P-002",
++      "tests_preceding_process": false,
+       "verifiability": "HIGH",
+-      "effort": "MEDIUM",
+-      "complexity": "LOW",
+-      "execution_risk": "LOW",
+-      "tests_preceding_process": false
++      "verification_requirement": "Independent controller validation of any implementation change."
+     },
+     {
+-      "task_id": "P-003",
+-      "role": "LEARNING_PROCESS",
+-      "status": "OPEN",
+-      "primary_question": "Does the durable evidence layer preserve useful negative evidence strongly enough to redirect future research?",
+       "bottleneck": "Negative findings are valuable only if later agents can reliably see and use them.",
+-      "objective": "Audit whether recent falsified frontiers and rejected process decisions are discoverable and actually reflected in the current task queue.",
+-      "scope": "Use durable state only; compare a sample of falsified cells with current task candidates.",
+-      "out_of_scope": "Do not rewrite the entire state model or duplicate the research history.",
++      "complexity": "LOW",
+       "deliverable": "A bounded evidence-preservation assessment and, only if necessary, one minimal durable-state repair.",
+-      "success_criterion": "The audit either verifies preservation/reuse or identifies one specific failure that can be repaired and verified.",
+-      "stop_condition": "Stop after the sampled evidence is sufficient to classify the preservation mechanism.",
+-      "verification_requirement": "Controller-side schema validation plus inspection of the referenced durable records.",
++      "downstream_leverage": "HIGH",
++      "effort": "LOW",
+       "evidence_basis": "The repository contains extensive FALSIFIED and TESTED frontier entries plus a dedicated LEARNING_STATE layer.",
++      "execution_risk": "LOW",
+       "expected_information_gain": "MEDIUM",
+-      "downstream_leverage": "HIGH",
+       "falsification_power": "HIGH",
++      "objective": "Audit whether recent falsified frontiers and rejected process decisions are discoverable and actually reflected in the current task queue.",
++      "out_of_scope": "Do not rewrite the entire state model or duplicate the research history.",
++      "primary_question": "Does the durable evidence layer preserve useful negative evidence strongly enough to redirect future research?",
++      "role": "LEARNING_PROCESS",
++      "scope": "Use durable state only; compare a sample of falsified cells with current task candidates.",
++      "status": "OPEN",
++      "stop_condition": "Stop after the sampled evidence is sufficient to classify the preservation mechanism.",
++      "success_criterion": "The audit either verifies preservation/reuse or identifies one specific failure that can be repaired and verified.",
++      "task_id": "P-003",
++      "tests_preceding_process": false,
+       "verifiability": "HIGH",
+-      "effort": "LOW",
+-      "complexity": "LOW",
+-      "execution_risk": "LOW",
+-      "tests_preceding_process": false
++      "verification_requirement": "Controller-side schema validation plus inspection of the referenced durable records."
+     },
+     {
+-      "task_id": "P-004",
+-      "role": "LEARNING_PROCESS",
+-      "status": "OPEN",
+-      "primary_question": "Does the odd/even role split add measurable learning value without creating unnecessary orchestration complexity?",
+       "bottleneck": "The ten-agent allocation is an experiment, not a success metric, so its process cost must be justified by evidence.",
+-      "objective": "Boundedly compare observed evidence from alternating process and research roles against a hypothetical single-track sequence and decide whether the split merits retention.",
+-      "scope": "Inspect campaign records only; use qualitative evidence and complexity observations.",
+-      "out_of_scope": "Do not add a quantitative reward score or duplicate workflow infrastructure.",
++      "complexity": "MEDIUM",
+       "deliverable": "A process decision supported by campaign evidence.",
+-      "success_criterion": "The role split is classified as RETAIN, REJECT, or UNVERIFIED using actual campaign evidence.",
+-      "stop_condition": "Stop when the current campaign contains enough observations to classify the split.",
+-      "verification_requirement": "Final controller synthesis must preserve disagreement and unverified evidence.",
++      "downstream_leverage": "HIGH",
++      "effort": "MEDIUM",
+       "evidence_basis": "The campaign explicitly alternates LEARNING_PROCESS and HIGHER_ORDER_OBJECTIVE roles to create a meta-learning loop.",
++      "execution_risk": "LOW",
+       "expected_information_gain": "HIGH",
+-      "downstream_leverage": "HIGH",
+       "falsification_power": "MEDIUM",
++      "objective": "Boundedly compare observed evidence from alternating process and research roles against a hypothetical single-track sequence and decide whether the split merits retention.",
++      "out_of_scope": "Do not add a quantitative reward score or duplicate workflow infrastructure.",
++      "primary_question": "Does the odd/even role split add measurable learning value without creating unnecessary orchestration complexity?",
++      "role": "LEARNING_PROCESS",
++      "scope": "Inspect campaign records only; use qualitative evidence and complexity observations.",
++      "status": "OPEN",
++      "stop_condition": "Stop when the current campaign contains enough observations to classify the split.",
++      "success_criterion": "The role split is classified as RETAIN, REJECT, or UNVERIFIED using actual campaign evidence.",
++      "task_id": "P-004",
++      "tests_preceding_process": false,
+       "verifiability": "HIGH",
+-      "effort": "MEDIUM",
+-      "complexity": "MEDIUM",
+-      "execution_risk": "LOW",
+-      "tests_preceding_process": false
++      "verification_requirement": "Final controller synthesis must preserve disagreement and unverified evidence."
+     },
+     {
+-      "task_id": "P-005",
+-      "role": "LEARNING_PROCESS",
+-      "status": "OPEN",
+-      "primary_question": "Does an explicit stop condition reduce scope expansion enough to improve validated learning efficiency?",
+       "bottleneck": "Focused tasks lose efficiency if agents continue interesting side paths after the evidence gate is already satisfied.",
+-      "objective": "Audit the campaign contracts and agent records for scope expansion pressure and determine whether the explicit stop boundary should be retained or minimally strengthened.",
+-      "scope": "Inspect campaign contracts, agent records, and worker progress; propose at most one minimal process change.",
+-      "out_of_scope": "Do not redesign Kilo execution, add scoring, or pursue any secondary research experiment.",
++      "complexity": "LOW",
+       "deliverable": "A bounded process decision with evidence about scope control and stop-condition effectiveness.",
+-      "success_criterion": "The evidence supports RETAIN, REJECT, or UNVERIFIED for the explicit stop boundary.",
+-      "stop_condition": "Stop once observed scope behavior is sufficient to classify the stop-condition mechanism.",
+-      "verification_requirement": "Controller-side validation of the durable record and any changed process artifact.",
++      "downstream_leverage": "HIGH",
++      "effort": "LOW",
+       "evidence_basis": "The campaign requires zero intentional scope expansion and exactly one stop condition per focused task.",
++      "execution_risk": "LOW",
+       "expected_information_gain": "MEDIUM",
+-      "downstream_leverage": "HIGH",
+       "falsification_power": "MEDIUM",
++      "objective": "Audit the campaign contracts and agent records for scope expansion pressure and determine whether the explicit stop boundary should be retained or minimally strengthened.",
++      "out_of_scope": "Do not redesign Kilo execution, add scoring, or pursue any secondary research experiment.",
++      "primary_question": "Does an explicit stop condition reduce scope expansion enough to improve validated learning efficiency?",
++      "role": "LEARNING_PROCESS",
++      "scope": "Inspect campaign contracts, agent records, and worker progress; propose at most one minimal process change.",
++      "status": "OPEN",
++      "stop_condition": "Stop once observed scope behavior is sufficient to classify the stop-condition mechanism.",
++      "success_criterion": "The evidence supports RETAIN, REJECT, or UNVERIFIED for the explicit stop boundary.",
++      "task_id": "P-005",
++      "tests_preceding_process": false,
+       "verifiability": "HIGH",
+-      "effort": "LOW",
+-      "complexity": "LOW",
+-      "execution_risk": "LOW",
+-      "tests_preceding_process": false
++      "verification_requirement": "Controller-side validation of the durable record and any changed process artifact."
+     },
+     {
+-      "task_id": "P-006",
+-      "role": "LEARNING_PROCESS",
+-      "status": "OPEN",
+-      "primary_question": "Does independent controller validation distinguish evidence quality from agent-reported confidence reliably enough for campaign decisions?",
+       "bottleneck": "The research system must not confuse a plausible explanation or successful session with validated learning.",
+-      "objective": "Inspect agent records and controller validation outputs to determine whether the current evidence hierarchy catches unsupported claims and whether one minimal safeguard is warranted.",
+-      "scope": "Audit controller validation outputs, durable records, and final synthesis semantics.",
+-      "out_of_scope": "Do not add a numeric reward score or duplicate an independent research engine.",
++      "complexity": "LOW",
+       "deliverable": "A bounded process decision about evidence-versus-confidence separation.",
+-      "success_criterion": "The sampled controller records support a clear process classification or expose one specific verifiable gap.",
+-      "stop_condition": "Stop when the sampled records are sufficient to classify the separation mechanism.",
+-      "verification_requirement": "Independent inspection of controller validation outputs and regression tests for any implementation change.",
++      "downstream_leverage": "HIGH",
++      "effort": "LOW",
+       "evidence_basis": "The repository explicitly treats Kilo success status, activity, and confidence as insufficient evidence.",
++      "execution_risk": "LOW",
+       "expected_information_gain": "MEDIUM",
+-      "downstream_leverage": "HIGH",
+       "falsification_power": "HIGH",
++      "objective": "Inspect agent records and controller validation outputs to determine whether the current evidence hierarchy catches unsupported claims and whether one minimal safeguard is warranted.",
++      "out_of_scope": "Do not add a numeric reward score or duplicate an independent research engine.",
++      "primary_question": "Does independent controller validation distinguish evidence quality from agent-reported confidence reliably enough for campaign decisions?",
++      "role": "LEARNING_PROCESS",
++      "scope": "Audit controller validation outputs, durable records, and final synthesis semantics.",
++      "status": "OPEN",
++      "stop_condition": "Stop when the sampled records are sufficient to classify the separation mechanism.",
++      "success_criterion": "The sampled controller records support a clear process classification or expose one specific verifiable gap.",
++      "task_id": "P-006",
++      "tests_preceding_process": false,
+       "verifiability": "HIGH",
+-      "effort": "LOW",
+-      "complexity": "LOW",
+-      "execution_risk": "LOW",
+-      "tests_preceding_process": false
++      "verification_requirement": "Independent inspection of controller validation outputs and regression tests for any implementation change."
+     },
+     {
+-      "task_id": "R-001",
+-      "role": "HIGHER_ORDER_OBJECTIVE",
+-      "status": "OPEN",
+-      "primary_question": "Does the short-horizon momentum edge survive conservative transaction-cost stress on the collected real-data universe?",
+       "bottleneck": "The candidate positive momentum evidence is short-horizon and mechanical; cost robustness remains decision-relevant.",
+-      "objective": "Run a bounded cost-sensitivity check for lookback 3/5/10 momentum under the repository's existing realistic cost model and matched null.",
+-      "scope": "Use the existing 10-asset collected universe and existing momentum implementation/check framework.",
+-      "out_of_scope": "Do not tune signal rules after seeing cost results, expand the universe, or introduce leverage.",
++      "complexity": "LOW",
+       "deliverable": "A reproducible artifact and independent verification result classifying cost robustness.",
+-      "success_criterion": "The result is reproducible and independently verified, regardless of positive or negative outcome.",
+-      "stop_condition": "Stop after the predeclared cost grid is evaluated and the independent verifier agrees or records the exact discrepancy.",
+-      "verification_requirement": "Real-data preflight, leakage gate, independent recomputation, determinism, and existing regression suite.",
++      "downstream_leverage": "HIGH",
++      "effort": "MEDIUM",
+       "evidence_basis": "LEARNING_STATE admits short-horizon momentum as candidate positive evidence but leaves execution-cost robustness as a meaningful qualification.",
++      "execution_risk": "LOW",
+       "expected_information_gain": "HIGH",
+-      "downstream_leverage": "HIGH",
+       "falsification_power": "HIGH",
++      "objective": "Run a bounded cost-sensitivity check for lookback 3/5/10 momentum under the repository's existing realistic cost model and matched null.",
++      "out_of_scope": "Do not tune signal rules after seeing cost results, expand the universe, or introduce leverage.",
++      "primary_question": "Does the short-horizon momentum edge survive conservative transaction-cost stress on the collected real-data universe?",
++      "role": "HIGHER_ORDER_OBJECTIVE",
++      "scope": "Use the existing 10-asset collected universe and existing momentum implementation/check framework.",
++      "selected_agent": 2,
++      "status": "RESOLVED",
++      "stop_condition": "Stop after the predeclared cost grid is evaluated and the independent verifier agrees or records the exact discrepancy.",
++      "success_criterion": "The result is reproducible and independently verified, regardless of positive or negative outcome.",
++      "task_id": "R-001",
++      "tests_preceding_process": true,
+       "verifiability": "HIGH",
+-      "effort": "MEDIUM",
+-      "complexity": "LOW",
+-      "execution_risk": "LOW",
+-      "tests_preceding_process": true
++      "verification_requirement": "Real-data preflight, leakage gate, independent recomputation, determinism, and existing regression suite."
+     },
+     {
+-      "task_id": "R-002",
+-      "role": "HIGHER_ORDER_OBJECTIVE",
+-      "status": "OPEN",
+-      "primary_question": "Does the qualified momentum effect survive a small predeclared holding-period variation without becoming a single-point timing artifact?",
+       "bottleneck": "The current evidence is strongest for one-day holding, so temporal robustness is still partly unresolved.",
+-      "objective": "Test a fixed lookback-5 momentum signal with a predeclared small holding-period set using the existing walk-forward/null methodology.",
+-      "scope": "Use only the existing 10-asset universe and a fixed hold-period grid declared before execution.",
+-      "out_of_scope": "Do not tune the lookback or choose a holding period after inspecting results.",
++      "complexity": "LOW",
+       "deliverable": "A reproducible robustness artifact plus independent verification.",
+-      "success_criterion": "The holding-period sensitivity is classified and any positive finding is reproducible.",
+-      "stop_condition": "Stop after the declared holding-period grid is complete and independently checked.",
+-      "verification_requirement": "Matched null, leakage review, independent recomputation, determinism, regression suite.",
++      "downstream_leverage": "HIGH",
++      "effort": "MEDIUM",
+       "evidence_basis": "Momentum is candidate positive evidence at a one-day hold and has already survived lookback and horizon robustness in magnitude.",
++      "execution_risk": "LOW",
+       "expected_information_gain": "HIGH",
+-      "downstream_leverage": "HIGH",
+       "falsification_power": "HIGH",
++      "objective": "Test a fixed lookback-5 momentum signal with a predeclared small holding-period set using the existing walk-forward/null methodology.",
++      "out_of_scope": "Do not tune the lookback or choose a holding period after inspecting results.",
++      "primary_question": "Does the qualified momentum effect survive a small predeclared holding-period variation without becoming a single-point timing artifact?",
++      "role": "HIGHER_ORDER_OBJECTIVE",
++      "scope": "Use only the existing 10-asset universe and a fixed hold-period grid declared before execution.",
++      "status": "OPEN",
++      "stop_condition": "Stop after the declared holding-period grid is complete and independently checked.",
++      "success_criterion": "The holding-period sensitivity is classified and any positive finding is reproducible.",
++      "task_id": "R-002",
++      "tests_preceding_process": true,
+       "verifiability": "HIGH",
+-      "effort": "MEDIUM",
+-      "complexity": "LOW",
+-      "execution_risk": "LOW",
+-      "tests_preceding_process": true
++      "verification_requirement": "Matched null, leakage review, independent recomputation, determinism, regression suite."
+     },
+     {
+-      "task_id": "R-003",
+-      "role": "HIGHER_ORDER_OBJECTIVE",
+-      "status": "OPEN",
+-      "primary_question": "Does a single past-only volatility gate create a predeclared robustness improvement for the qualified momentum effect?",
+       "bottleneck": "A candidate momentum effect may depend on market regime even after horizon robustness.",
+-      "objective": "Test one explicitly predeclared past-only volatility gate on lookback-5 momentum through the existing regime-stability and null framework.",
+-      "scope": "One volatility feature, one threshold rule declared before execution, existing 10-asset universe.",
+-      "out_of_scope": "Do not search a threshold grid or optimize the gate after seeing results.",
++      "complexity": "MEDIUM",
+       "deliverable": "A falsifiable regime-conditioned momentum result with independent verification.",
+-      "success_criterion": "The gate either demonstrates a reproducible improvement in robustness or is falsified/unsupported.",
+-      "stop_condition": "Stop after the one predeclared gate is evaluated and independently checked.",
+-      "verification_requirement": "Leakage gate, matched null, regime-stability, independent recomputation, determinism.",
++      "downstream_leverage": "HIGH",
++      "effort": "MEDIUM",
+       "evidence_basis": "MA regime filters were previously falsified; whether the same class of conditioning helps the different momentum mechanism remains unresolved.",
++      "execution_risk": "MEDIUM",
+       "expected_information_gain": "MEDIUM",
+-      "downstream_leverage": "HIGH",
+       "falsification_power": "HIGH",
++      "objective": "Test one explicitly predeclared past-only volatility gate on lookback-5 momentum through the existing regime-stability and null framework.",
++      "out_of_scope": "Do not search a threshold grid or optimize the gate after seeing results.",
++      "primary_question": "Does a single past-only volatility gate create a predeclared robustness improvement for the qualified momentum effect?",
++      "role": "HIGHER_ORDER_OBJECTIVE",
++      "scope": "One volatility feature, one threshold rule declared before execution, existing 10-asset universe.",
++      "status": "OPEN",
++      "stop_condition": "Stop after the one predeclared gate is evaluated and independently checked.",
++      "success_criterion": "The gate either demonstrates a reproducible improvement in robustness or is falsified/unsupported.",
++      "task_id": "R-003",
++      "tests_preceding_process": true,
+       "verifiability": "HIGH",
+-      "effort": "MEDIUM",
+-      "complexity": "MEDIUM",
+-      "execution_risk": "MEDIUM",
+-      "tests_preceding_process": true
++      "verification_requirement": "Leakage gate, matched null, regime-stability, independent recomputation, determinism."
+     },
+     {
+-      "task_id": "R-004",
+-      "role": "HIGHER_ORDER_OBJECTIVE",
+-      "status": "RESOLVED",
+-      "primary_question": "Does a fixed 20-day breakout continuation signal produce reproducible evidence beyond the currently qualified momentum family?",
+       "bottleneck": "The research frontier needs genuinely new signal classes rather than endless momentum variants.",
+-      "objective": "Test one fixed 20-day breakout continuation rule on the collected universe through the existing robustness gate stack.",
+-      "scope": "One predeclared breakout rule, existing data universe, existing walk-forward, regime, null, and independent-verification infrastructure.",
+-      "out_of_scope": "Do not sweep breakout lengths, tune after seeing results, or add new data dependencies.",
++      "complexity": "MEDIUM",
+       "deliverable": "A reproducible new-signal-class artifact with independent verification and a clear verdict.",
+-      "success_criterion": "The hypothesis is classified as falsified, supported, or unverified by the existing evidence standard.",
+-      "stop_condition": "Stop after the fixed rule completes the declared gate stack.",
+-      "verification_requirement": "Data preflight, leakage, regime stability, matched null, independent recomputation, determinism, regression suite.",
++      "downstream_leverage": "HIGH",
++      "effort": "MEDIUM",
+       "evidence_basis": "The current frontier explicitly calls for a genuinely new signal class or new data/method frontier after momentum qualification.",
++      "execution_risk": "MEDIUM",
+       "expected_information_gain": "HIGH",
+-      "downstream_leverage": "HIGH",
+       "falsification_power": "HIGH",
++      "objective": "Test one fixed 20-day breakout continuation rule on the collected universe through the existing robustness gate stack.",
++      "out_of_scope": "Do not sweep breakout lengths, tune after seeing results, or add new data dependencies.",
++      "primary_question": "Does a fixed 20-day breakout continuation signal produce reproducible evidence beyond the currently qualified momentum family?",
++      "role": "HIGHER_ORDER_OBJECTIVE",
++      "scope": "One predeclared breakout rule, existing data universe, existing walk-forward, regime, null, and independent-verification infrastructure.",
++      "status": "RESOLVED",
++      "stop_condition": "Stop after the fixed rule completes the declared gate stack.",
++      "success_criterion": "The hypothesis is classified as falsified, supported, or unverified by the existing evidence standard.",
++      "task_id": "R-004",
++      "tests_preceding_process": true,
+       "verifiability": "HIGH",
+-      "effort": "MEDIUM",
+-      "complexity": "MEDIUM",
+-      "execution_risk": "MEDIUM",
+-      "tests_preceding_process": true
++      "verification_requirement": "Data preflight, leakage, regime stability, matched null, independent recomputation, determinism, regression suite."
+     },
+     {
+-      "task_id": "R-005",
+-      "role": "HIGHER_ORDER_OBJECTIVE",
+-      "status": "OPEN",
+-      "primary_question": "Does a conservative volatility-normalized sizing variant preserve a positive momentum signal without creating leverage-dependent evidence?",
+       "bottleneck": "A research candidate should not depend on uncontrolled sizing assumptions.",
+-      "objective": "Evaluate one fixed volatility-normalized sizing rule for the already-qualified momentum signal without leverage and with the existing null.",
+-      "scope": "One fixed sizing rule, existing universe, existing research engine, no leverage.",
+-      "out_of_scope": "Do not optimize sizing parameters or compare many variants.",
++      "complexity": "MEDIUM",
+       "deliverable": "A bounded sizing robustness result and independent verification.",
+-      "success_criterion": "The result distinguishes signal robustness from sizing artifacts.",
+-      "stop_condition": "Stop after the fixed sizing rule is tested and independently checked.",
+-      "verification_requirement": "Leakage, cost assumptions, matched null, independent recomputation, determinism.",
++      "downstream_leverage": "MEDIUM",
++      "effort": "MEDIUM",
+       "evidence_basis": "The current candidate is mechanical and short-horizon; separating signal evidence from sizing effects is decision-relevant.",
++      "execution_risk": "MEDIUM",
+       "expected_information_gain": "MEDIUM",
+-      "downstream_leverage": "MEDIUM",
+       "falsification_power": "MEDIUM",
++      "objective": "Evaluate one fixed volatility-normalized sizing rule for the already-qualified momentum signal without leverage and with the existing null.",
++      "out_of_scope": "Do not optimize sizing parameters or compare many variants.",
++      "primary_question": "Does a conservative volatility-normalized sizing variant preserve a positive momentum signal without creating leverage-dependent evidence?",
++      "role": "HIGHER_ORDER_OBJECTIVE",
++      "scope": "One fixed sizing rule, existing universe, existing research engine, no leverage.",
++      "status": "OPEN",
++      "stop_condition": "Stop after the fixed sizing rule is tested and independently checked.",
++      "success_criterion": "The result distinguishes signal robustness from sizing artifacts.",
++      "task_id": "R-005",
++      "tests_preceding_process": true,
+       "verifiability": "HIGH",
+-      "effort": "MEDIUM",
++      "verification_requirement": "Leakage, cost assumptions, matched null, independent recomputation, determinism."
++    },
++    {
++      "bottleneck": "momentum_signals/mean_reversion_signals threshold on average log price (always positive), so the momentum evidence base is a constant-long/buy-and-hold artifact and the signal must be repaired before any momentum conclusion.",
+       "complexity": "MEDIUM",
+-      "execution_risk": "MEDIUM",
+-      "tests_preceding_process": true
++      "deliverable": "Corrected momentum/mean-reversion signals with a reproducible re-run artifact and independent verification classifying the corrected momentum edge.",
++      "downstream_leverage": "HIGH",
++      "effort": "MEDIUM",
++      "evidence_basis": "Activation 46308430978 (agent 02) verified 10/10 constant-long signals (<=2 flips, >=90% non-neutral; correct-return flips 726-945x; identical medians across lookbacks 3/5/10) and reopened the prior momentum admissions.",
++      "execution_risk": "LOW",
++      "expected_information_gain": "HIGH",
++      "falsification_power": "HIGH",
++      "objective": "Repair the momentum_signals and mean_reversion_signals lookback-return computation (threshold on log(closes[i])-log(closes[i-lookback]) instead of mean(log(price))) and re-run the momentum admission chain (base lookback 5, lookback 3/5/10 sweep, longer horizon 20/60) through the existing gate stack with independent verification.",
++      "out_of_scope": "Do not tune the lookback or holding period after seeing results, do not add new data, do not introduce leverage, do not modify protected control-plane files.",
++      "primary_question": "Does a correctly-implemented short-horizon momentum signal (long the previous N-day return) produce a reproducible REGIME_STABLE positive edge on the collected universe, or was the prior positive evidence entirely a constant-long artifact?",
++      "role": "HIGHER_ORDER_OBJECTIVE",
++      "scope": "Repair the two signal functions and their unit tests; re-run the existing momentum base/lookback/horizon checks and verifiers on the corrected signal; no universe expansion, no leverage, no new signal classes.",
++      "status": "OPEN",
++      "stop_condition": "Stop after the corrected signal completes the base + lookback + horizon gate stack with independent verification agreeing or recording the exact discrepancy.",
++      "success_criterion": "The corrected momentum result is reproducible and independently verified, regardless of positive or negative outcome.",
++      "task_id": "R-006",
++      "tests_preceding_process": true,
++      "verifiability": "HIGH",
++      "verification_requirement": "Unit tests for the corrected return computation, real-data preflight, leakage gate, matched null, independent recomputation, determinism, full regression suite."
++    },
++    {
++      "bottleneck": "The cost question is currently UNVERIFIED because the momentum signal is constant-long; it becomes answerable only after the R-006 signal repair.",
++      "complexity": "LOW",
++      "deliverable": "A reproducible cost-robustness classification for the corrected momentum signal with independent verification.",
++      "downstream_leverage": "HIGH",
++      "effort": "LOW",
++      "evidence_basis": "Activation 46308430978 produced a reproducible cost-sensitivity harness (research/checks/momentum_cost_sensitivity.py) whose classification was UNVERIFIED solely because of the signal defect.",
++      "execution_risk": "LOW",
++      "expected_information_gain": "HIGH",
++      "falsification_power": "HIGH",
++      "objective": "Re-run the bounded cost-sensitivity check (lookback 3/5/10 x zero/realistic/2x-stress, cost-matched null) on the corrected momentum signal from R-006 and classify cost robustness.",
++      "out_of_scope": "Do not tune the signal or cost grid after seeing results, do not expand the universe, do not add leverage.",
++      "primary_question": "Does the corrected short-horizon momentum edge survive conservative transaction-cost stress on the collected real-data universe?",
++      "role": "HIGHER_ORDER_OBJECTIVE",
++      "scope": "Reuse the existing cost-sensitivity harness on the corrected signal; same 10-asset universe, same cost grid, no new signal rules.",
++      "selected_agent": 4,
++      "status": "SELECTED",
++      "stop_condition": "Stop after the predeclared cost grid is evaluated on the corrected signal and the independent verifier agrees or records the exact discrepancy.",
++      "success_criterion": "The cost-robustness result is reproducible and independently verified, regardless of positive or negative outcome.",
++      "task_id": "R-007",
++      "tests_preceding_process": true,
++      "verifiability": "HIGH",
++      "verification_requirement": "Real-data preflight, leakage gate, matched null, independent recomputation, determinism, regression suite."
++    },
++    {
++      "bottleneck": "Near-duplicate check scripts (momentum_sweep.py vs momentum_lookback_sweep.py) both sweep lookback 3/5/10 on the same universe and null, a concrete duplicate-work instance the audit surfaced.",
++      "complexity": "LOW",
++      "deliverable": "A bounded consolidation decision (retain both with documented distinct purpose, or retire one) with controller validation.",
++      "downstream_leverage": "MEDIUM",
++      "effort": "LOW",
++      "evidence_basis": "P-002 audit (activation 46308430978) found momentum_sweep.py (lookbacks 3/5/10/20 + t-stats) and momentum_lookback_sweep.py (lookbacks 3/5/10) overlap on 3/5/10 with the same universe and null.",
++      "execution_risk": "LOW",
++      "expected_information_gain": "MEDIUM",
++      "falsification_power": "MEDIUM",
++      "objective": "Decide whether the two near-duplicate momentum lookback checks should be consolidated or explicitly differentiated by stated purpose.",
++      "out_of_scope": "Do not rerun historical experiments or add a broad metadata system.",
++      "primary_question": "Are momentum_sweep.py and momentum_lookback_sweep.py distinct experiments or a near-duplicate that should be consolidated?",
++      "role": "LEARNING_PROCESS",
++      "scope": "Inspect the two check scripts and their artifacts only; propose at most one minimal consolidation or documentation change.",
++      "status": "OPEN",
++      "stop_condition": "Stop once the two checks are classified as distinct or duplicate and a minimal action is recorded.",
++      "success_criterion": "A documented retain/consolidate decision with controller validation.",
++      "task_id": "P-007",
++      "tests_preceding_process": false,
++      "verifiability": "HIGH",
++      "verification_requirement": "Controller-side validation plus inspection of the two check scripts."
+     }
+   ]
+ }
+diff --git a/state/worker_progress.md b/state/worker_progress.md
+index d6db99bd..b9353004 100644
+--- a/state/worker_progress.md
++++ b/state/worker_progress.md
+@@ -1,38 +1,9 @@
+ # Worker Progress
+ 
+-activation_id: 37414038601
+-phase: COMPLETE
+-status: COMPLETE
+-last_verified_milestone: breakout_20day_cont cell closed FALSIFIED with full independent verification; 161/161 regression tests pass; state artifacts and frontier records updated
+-
+-This file is a liveness contract. Updated after the final verified milestone.
+-
+-## Objective completed (task R-004 from state/campaign/task_queue.json)
+-
+-**Test:** Does a fixed 20-day breakout continuation signal (long when the close exceeds the highest close of the preceding 20 trading days; hold 1 day; daily rebalance) produce reproducible evidence beyond the currently qualified momentum family?
+-
+-**Verdict: FALSIFIED.** Gate stack completed end-to-end (manifest 10/10 OK, preflight PASSED, leakage PASS on AMZN/JPM + equity-fill audit, walk-forward regime-stability gate across all 10 collected tickers with a matched coin-flip null, bounded lookback sensitivity {5, 10, 20}, determinism r1==r2, independent verifier 3 gates all MATCH). Results: canonical 20-day lookback = 9/10 CONSISTENT_WITH_NOISE, 1/10 REGIME_STABLE (TSLA, small edge); sensitivity = ROBUST=1 (TSLA @5/@20), SENSITIVE=2 (AAPL @5, NVDA @10), NO_EDGE=7. The small positive verdicts are absent from the momentum-asset list (MSFT/GOOGL/AMZN/META show NO_EDGE) and are non-lookback-robust. The result matches the a-priori prediction: noise-like in most assets, small positive verdicts only among momentum assets — the breakout filter adds no robust evidence beyond momentum.
+-
+-## Deliverables
+-- `research/backtest/regime_stability.py::breakout_signals` (new signal function, exported)
+-- `research/checks/breakout_20day_cont.py` (check)
+-- `research/checks/verify_breakout_20day_cont.py` (independent verifier)
+-- `research/checks/smoke_breakout_signals.py` (scratch smoke test; retained as a useful diagnostic)
+-- `tests/test_regime_stability.py` (5 new unit tests)
+-- `state/check_artifacts/breakout_20day_cont_results.json` (artifact)
+-- `state/STATE.md`, `state/LEARNING_STATE.md`, `state/activation_status.json`, `state/worker_progress.md`, `logs/ACTIVATION-2026-10-06.md` (records)
+-
+-## Post-change verification
+-- `python3 research/checks/smoke_breakout_signals.py`: exits 0.
+-- `python3 research/checks/breakout_20day_cont.py`: exits 0; all gates complete; artifact written.
+-- `python3 research/checks/verify_breakout_20day_cont.py`: GATE 1 PASS (AMZN/JPM MATCH), GATE 2 PASS (all-asset MATCH + verdicts MATCH), GATE 3 PASS (determinism identical).
+-- `python3 -m unittest discover -s tests -v`: 161 tests, all passing (156 existing + 5 new), no regressions.
+-- Py_compile on all edited modules: OK.
+-
+-## Unresolved / caveats
+-- The three borderline REGIME_STABLE verdicts (AAPL @5, TSLA @5/@20, NVDA @10) sit just above the framework's 0.05 noise band; their threshold sensitivity is not independently quantified (flagged in STATE.md).
+-- No per-checkpoint UTC timestamps captured (the `date` shell form is denied); run identity anchored to GITHUB_RUN_ID=37414038601.
+-- No KILO_RECOVERY_BRANCH present; no outstanding recovery work.
+-
+-## Next
+-Task R-001: cost-sensitivity test of the qualified momentum edge (fixed cost model, lookback 3/5/10, matched null) through the full gate stack; report whether costs erase the edge.
++activation_id: 46308430978
++agent_number: 04
++task_id: R-007
++phase: AGENT_04_START
++status: RUNNING
++last_verified_milestone: controller-started fresh Kilo session
++next_bounded_action: execute the declared focused task
