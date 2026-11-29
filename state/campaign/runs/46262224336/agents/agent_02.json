@@ -1,0 +1,66 @@
+{
+  "agent_number": 2,
+  "campaign_slot": 2,
+  "global_agent_number": 2,
+  "role": "HIGHER_ORDER_OBJECTIVE",
+  "task_id": "R-001",
+  "objective": "Run a bounded cost-sensitivity check for lookback 3/5/10 momentum under the repository's existing realistic cost model and matched null.",
+  "bottleneck": "The candidate positive momentum evidence is short-horizon and mechanical; cost robustness remains decision-relevant.",
+  "question": "Does the short-horizon momentum edge survive conservative transaction-cost stress on the collected real-data universe?",
+  "action": "Wrote and executed research/checks/momentum_cost_sensitivity.py (predeclared cost grid {0x,1x,2x,4x} around the canonical realistic BacktestConfig cost vector x lookback {3,5,10} over the 10-asset collected universe, through the existing stress_segments regime gate with a cost-matched coin-flip null) and research/checks/verify_momentum_cost_sensitivity.py (independent fresh walk_forward + noise_benchmark recomputation, verdict regeneration from fresh unrounded values, zero-cost cross-consistency vs momentum_results.json, determinism).",
+  "changed": [
+    "research/checks/momentum_cost_sensitivity.py (new bounded cost-sensitivity check)",
+    "research/checks/verify_momentum_cost_sensitivity.py (new independent verifier)",
+    "state/check_artifacts/momentum_cost_sensitivity_results.json (new reproducible artifact)",
+    "state/campaign/runs/46262224336/agents/agent_02.json (this durable record)",
+    "state/worker_progress.md (phase/milestone update at task completion)"
+  ],
+  "verified": [
+    "python3 research/checks/momentum_cost_sensitivity.py: manifest 10/10 OK; preflight PASSED (all 10 checks incl. known-gaps audit); leakage PASS on AMZN/JPM (equity-fill audit); cost grid evaluated for all 10 assets x 3 lookbacks x 4 cost levels; determinism r1==r2 True; artifact written",
+    "python3 research/checks/verify_momentum_cost_sensitivity.py: Gate 1 fresh walk_forward + noise_benchmark recomputation MATCH on AMZN/JPM for all 3 lookbacks x 4 cost levels (24 cells); Gate 2 all 10 assets lookback-5 fresh medians/nulls + regenerated regime/cost verdicts MATCH; Gate 3 zero-cost column cross-consistency vs momentum_results.json MATCH on all 10 tickers; Gate 4 determinism identical; verifier exits 0",
+    "python3 -m unittest discover -s tests: Ran 168 tests, OK (no regressions; the two new checks add no test-framework changes)",
+    "python3 -m json.tool state/check_artifacts/momentum_cost_sensitivity_results.json: parses successfully (JSON valid)",
+    "Cost-robustness verdict counts (lookback 5, a-priori rule): COST_ROBUST=6 (AAPL, GOOGL, AMZN, META, TSLA, JPM), COST_FRAGILE=1 (MSFT), NO_EDGE=3 (NVDA, JNJ, XOM); regime-gate verdict counts at 1x identical across lookbacks 3/5/10 (REGIME_STABLE=7, CONSISTENT_WITH_NOISE=2, REGIME_DEPENDENT=1)"
+  ],
+  "unverified": [
+    "The candidate per-fold median log return is essentially invariant to the cost multiplier (e.g. AMZN 0.0632 at 0x vs 0.0631 at 4x; full-sample total return 5.537 -> 5.462 from 4451 trades), so this grid does not stress the edge to zero; the COST_ROBUST verdict reflects cost-insensitivity at these conservative levels, not proof of robustness to arbitrarily high costs or to market-impact/haircut models not in BacktestConfig",
+    "MSFT COST_FRAGILE is a null-dispersion verdict flip (REGIME_STABLE->REGIME_DEPENDENT at 1x/2x as the cost-matched null dispersion collapses from 0.008 to 0.002-0.003), not an erosion of the positive candidate medians (0.052/0.072 unchanged); it is reported as fragile per the a-priori rule but is not evidence the edge disappears under costs",
+    "The cost model is the repository's existing BacktestConfig (commission_per_trade + commission_per_share + fixed slippage_cents + proportional slippage); it does not model market impact, borrow costs on shorts, or spread widening, so 'survives conservative costs' is bounded to this model",
+    "python3 -c and compound bash forms are denied at this layer (invocation-level); execution used python3 <script> and python3 -m unittest forms only, which succeeded"
+  ],
+  "observed_effect": "The short-horizon momentum edge is cost-insensitive at the repository's realistic cost levels: candidate per-fold medians are essentially unchanged from 0x to 4x while the cost-matched coin-flip null absorbs the costs (its dispersion widens), so the candidate stays above the matched null. 6/10 assets are COST_ROBUST (positive REGIME_STABLE edge at >=2 cost levels including 1x), 1/10 COST_FRAGILE (MSFT, a null-dispersion verdict flip with unchanged positive medians), 3/10 NO_EDGE (NVDA negative, JNJ/XOM within noise). The a-priori prediction that the edge would shrink monotonically and cross zero at 2x-4x was REJECTED for the candidate medians; the cost-robustness qualification is resolved in favor of robustness at these levels, with the cost-insensitivity itself recorded as the key caveat.",
+  "uncertainty_targeted": "Whether the admitted short-horizon momentum candidate survives conservative transaction-cost stress on the collected real-data universe under the existing realistic cost model and a matched null.",
+  "uncertainty_reduced": "Substantially for the decision-relevant question: the cost-robustness of the lookback 3/5/10 momentum candidate is now measured, independently reproduced, and classified (6 COST_ROBUST / 1 COST_FRAGILE / 3 NO_EDGE) with a cost-matched null; the residual uncertainty is the model's cost realism (no market impact/borrow/spread) and the fact that the candidate medians are cost-invariant at these levels rather than tested to zero.",
+  "process_decision": "RETAIN",
+  "research_result": "SUPPORTED (cost-robust at the repository's realistic cost levels): short-horizon momentum (lookback 3/5/10) candidate medians are essentially cost-invariant from 0x to 4x while the cost-matched null absorbs costs; 6/10 assets COST_ROBUST, 1/10 COST_FRAGILE (MSFT null-dispersion verdict flip, positive medians unchanged), 3/10 NO_EDGE. Independently verified (4 gates MATCH + zero-cost cross-check + determinism). Not admitted as a general profitability claim; the result is simulation-only on the collected universe.",
+  "decision": "RETAIN",
+  "next": "Run a cost-level extension (e.g. 8x/16x or an explicit break-even cost multiplier per asset) to find where the cost-invariant candidate medians finally cross zero, since the 0x-4x grid did not stress the edge to its break-even.",
+  "candidate_tasks": [
+    {
+      "task_id": "R-006",
+      "role": "HIGHER_ORDER_OBJECTIVE",
+      "status": "OPEN",
+      "primary_question": "At what transaction-cost multiplier do the short-horizon momentum candidate medians cross zero on the collected universe?",
+      "bottleneck": "The 0x-4x cost grid left the candidate medians essentially cost-invariant, so the break-even cost level is still unknown.",
+      "objective": "Extend the predeclared cost grid to higher multipliers (8x/16x) and report the break-even multiplier per asset for lookback 3/5/10 momentum.",
+      "scope": "Reuse the existing momentum_cost_sensitivity infrastructure and 10-asset universe; only widen the cost multiplier grid.",
+      "out_of_scope": "Do not tune signal rules, expand the universe, or add leverage or market-impact models.",
+      "deliverable": "An extended cost-grid artifact with per-asset break-even multipliers and an independent verification result.",
+      "success_criterion": "The break-even multiplier is reported per asset or the grid is recorded as still not reaching break-even, with the result independently verified.",
+      "stop_condition": "Stop once the extended grid is evaluated and the verifier agrees or records the exact discrepancy.",
+      "verification_requirement": "Real-data preflight, leakage gate, independent recomputation, determinism, and existing regression suite.",
+      "evidence_basis": "The 0x-4x cost-sensitivity artifact shows cost-invariant candidate medians; break-even is unresolved.",
+      "expected_information_gain": "MEDIUM",
+      "downstream_leverage": "MEDIUM",
+      "falsification_power": "MEDIUM",
+      "verifiability": "HIGH",
+      "effort": "LOW",
+      "complexity": "LOW",
+      "execution_risk": "LOW",
+      "tests_preceding_process": false
+    }
+  ],
+  "complexity_added": "NONE",
+  "failure_class": "NONE",
+  "task_selection_observation": "IMPROVED"
+}
