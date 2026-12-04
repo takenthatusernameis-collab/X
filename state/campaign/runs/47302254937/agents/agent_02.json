@@ -1,0 +1,67 @@
+{
+  "agent_number": 2,
+  "campaign_slot": 2,
+  "global_agent_number": 2,
+  "role": "HIGHER_ORDER_OBJECTIVE",
+  "task_id": "R-001",
+  "objective": "Run a bounded cost-sensitivity check for lookback 3/5/10 momentum under the repository's existing realistic cost model and matched null.",
+  "bottleneck": "The candidate positive momentum evidence is short-horizon and mechanical; cost robustness remains decision-relevant.",
+  "question": "Does the short-horizon momentum edge survive conservative transaction-cost stress on the collected real-data universe?",
+  "action": "Executed a predeclared cost grid {zero, realistic, stress2x} x lookback {3,5,10} through the existing stress_segments / walk-forward / matched coin-flip-null stack on the 10-asset collected universe (middle level = the repo's existing realistic cost model; stress2x doubles it; the null is run under the same cfg as the candidate). Wrote a reproducible artifact and an independent 4-gate verifier, and ran the full regression suite. During independent verification I audited the signal itself and discovered the existing momentum_signals computes mean(log(price)) rather than the lookback log return, making it a near-constant long-only buy-and-hold proxy; I recorded this as a material qualification and did NOT change the signal (out of scope).",
+  "changed": [
+    "research/checks/momentum_cost_sensitivity.py",
+    "research/checks/verify_momentum_cost_sensitivity.py",
+    "state/check_artifacts/momentum_cost_sensitivity_results.json",
+    "scratch/cost_diag.py",
+    "scratch/signal_audit.py",
+    "state/STATE.md",
+    "state/LEARNING_STATE.md",
+    "state/worker_progress.md",
+    "state/campaign/runs/47302254937/agents/agent_02.json"
+  ],
+  "verified": [
+    "python3 research/checks/momentum_cost_sensitivity.py -> manifest 10/10 OK, PREFLIGHT PASSED, leakage PASS (AMZN/JPM), all 9 (lookback x cost) cells ran, determinism r1==r2 True, artifact written",
+    "python3 research/checks/verify_momentum_cost_sensitivity.py -> Gate 1 fresh walk_forward+noise_benchmark (AMZN/JPM, all lookbacks x costs) MATCH; Gate 2 zero-cost lookback-5 cross-consistency vs momentum_results.json MATCH (all 10 tickers); Gate 3 cost-classification reproducibility MATCH (all 30 cells); Gate 4 signal-turnover audit confirms near-constant long-only proxy (max 2 existing flips; correct 727-946); determinism identical",
+    "python3 -m unittest discover -s tests -q -> Ran 168 tests, OK",
+    "python3 scratch/cost_diag.py -> cost model IS applied to the candidate (NVDA per-fold returns change zero->realistic->stress2x) and turnover is near-zero (AMZN 1 signal flip, NVDA 2 flips in 4465 bars)",
+    "python3 scratch/signal_audit.py -> existing momentum_signals flips 1x (NVDA 2x) vs 727-946 flips for a correctly specified lookback-return signal; frac(mean log price > 0) = 1.000 for 9/10 assets (NVDA 0.585)"
+  ],
+  "unverified": [
+    "The corrected-signal re-test (repair momentum_signals to use the lookback log return, then re-run momentum + cost checks) is out of scope for R-001 and remains untested; recorded as the top candidate task R-006"
+  ],
+  "observed_effect": "The cost-robustness question is answered: the momentum edge is COST_ROBUST (16/30 cells COST_ROBUST, 1 COST_FRAGILE, 13 NO_EDGE_ZERO; 4 assets robust at all 3 lookbacks; mean asset-median drag ~ -0.0001 realistic / -0.0002 stress2x). More importantly, the independent verification produced a higher-value finding: the near-zero drag is trivial because the existing momentum_signals is a mis-specified long-only buy-and-hold proxy (mean log price > 0 on 100% of bars for 9/10 assets; 1 sign flip in 17y), which reinterprets the prior reversal-loses / momentum-wins asymmetry as a long-only equity-drift artifact rather than a genuine short-horizon return-autocorrelation anomaly.",
+  "uncertainty_targeted": "Whether the short-horizon momentum edge survives conservative transaction-cost stress on the collected real-data universe.",
+  "uncertainty_reduced": "Cost-robustness uncertainty is resolved (the edge is COST_ROBUST, but only trivially). A deeper, previously-unrecognized uncertainty (signal correctness of momentum_signals) was exposed and is now the dominant open question; the prior momentum admission is qualified rather than confirmed.",
+  "process_decision": "RETAIN",
+  "research_result": "COST_ROBUST classification under the existing realistic cost model and matched null, but QUALIFIED NEGATIVE: the existing research/backtest/regime_stability.py::momentum_signals computes ret = mean(log(closes[i-lookback+1:i+1])) (mean LOG PRICE, > 0 whenever price > $1) instead of the lookback log return, so it is a near-constant long-only buy-and-hold position (1 sign flip in 4465 bars for 9/10 assets, 2 for NVDA; a correct lookback-return signal flips 727-946 times). The cost-robustness verdict is therefore a trivial consequence of ~1 trade in 17 years and does NOT validate a tradeable short-horizon momentum strategy. The same defect makes the falsified reversal class a near-constant short-only position, so the entire prior reversal/momentum evidence base is a signal-specification artifact. The signal was NOT modified (out of scope: do not tune signal rules).",
+  "decision": "VERIFIED_NEGATIVE_RESULT",
+  "next": "Repair research/backtest/regime_stability.py::momentum_signals to use the lookback log return (not mean log price), then re-run the momentum and cost-sensitivity checks with independent verification.",
+  "candidate_tasks": [
+    {
+      "task_id": "R-006",
+      "role": "HIGHER_ORDER_OBJECTIVE",
+      "status": "OPEN",
+      "primary_question": "Does a correctly specified lookback-return momentum signal produce a genuine cost-robust short-horizon edge on the collected universe?",
+      "bottleneck": "The existing momentum_signals computes mean(log(price)) (a long-only buy-and-hold proxy), so the admitted momentum evidence and its cost-robustness are signal-specification artifacts.",
+      "objective": "Repair momentum_signals to use the lookback log return and re-run the momentum and cost-sensitivity checks through the existing gate stack.",
+      "scope": "Use the existing 10-asset collected universe and the existing momentum/cost check framework; change only the momentum_signals return computation.",
+      "out_of_scope": "Do not tune the lookback, expand the universe, add leverage, or change the cost model.",
+      "deliverable": "A corrected momentum_signals, a re-run cost-sensitivity artifact, and an independent verification result.",
+      "success_criterion": "The corrected signal is verified to be high-turnover and the momentum/cost verdicts are reproduced or decisively changed, with independent verification.",
+      "stop_condition": "Stop after the corrected signal completes the momentum + cost gate stack and the independent verifier agrees or records the exact discrepancy.",
+      "verification_requirement": "Real-data preflight, leakage gate, independent recomputation, determinism, and the existing regression suite.",
+      "evidence_basis": "Agent 02 (R-001) verified momentum_signals uses mean(log(price)) (> 0 on 100% of bars for 9/10 assets; 1 flip/17y) vs 727-946 flips for a lookback-return signal.",
+      "expected_information_gain": "HIGH",
+      "downstream_leverage": "HIGH",
+      "falsification_power": "HIGH",
+      "verifiability": "HIGH",
+      "effort": "MEDIUM",
+      "complexity": "LOW",
+      "execution_risk": "LOW",
+      "tests_preceding_process": true
+    }
+  ],
+  "complexity_added": "LOW",
+  "failure_class": "NONE",
+  "task_selection_observation": "IMPROVED"
+}
