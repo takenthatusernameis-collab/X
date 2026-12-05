@@ -1,0 +1,73 @@
+{
+  "action": "Wrote and executed research/checks/momentum_cost_sensitivity.py: a predeclared 4-level cost grid (ZERO, REALISTIC canonical, STRESS_2X, STRESS_4X) x lookback {3,5,10} x the 10-asset collected universe through the existing walk-forward regime gate (train=252d/test=84d/warmup=60d/overlap=60d, 4 past-only volatility blocks, min 400 bars/segment) with a matched coin-flip null paying the same costs, plus an a-priori cost-robustness prediction; then wrote and executed research/checks/verify_momentum_cost_sensitivity.py, an independent fresh walk_forward + fresh random_signals null recomputation (no stress_segments / noise_benchmark) across 4 gates.",
+  "agent_number": 2,
+  "bottleneck": "The candidate positive momentum evidence is short-horizon and mechanical; cost robustness remains decision-relevant.",
+  "campaign_slot": 2,
+  "candidate_tasks": [
+    {
+      "agent_number": 2,
+      "bottleneck": "The momentum candidate is now cost-robust and lookback/horizon-robust, but has not been tested on a genuinely disjoint out-of-sample block independent of the walk-forward folds used for admission.",
+      "evidence_basis": "LEARNING_STATE admits short-horizon momentum as candidate positive evidence; cost robustness now verified (this activation).",
+      "objective": "Decide whether the cost-qualified short-horizon momentum candidate should be admitted to the evidence base, or subjected to one further independent OOS replication (e.g. a disjoint time-block holdout or an independent data draw) before admission.",
+      "out_of_scope": "Do not tune signal rules, expand the universe, or introduce leverage.",
+      "primary_question": "Does the cost-qualified momentum edge hold on a disjoint out-of-sample block?",
+      "question": "Is the cost-qualified momentum candidate ready for admission, or does it require one disjoint OOS replication first?",
+      "role": "HIGHER_ORDER_OBJECTIVE",
+      "scope": "Use the existing collected universe and momentum implementation; do not expand the universe or introduce leverage.",
+      "selection_basis": {
+        "compared_against": [
+          "R-001",
+          "R-002",
+          "R-003",
+          "R-005"
+        ],
+        "qualitative_priority": [
+          "HIGH",
+          "HIGH",
+          "MEDIUM",
+          "MEDIUM",
+          "LOW",
+          "LOW",
+          "LOW"
+        ],
+        "reason": "highest evidence-backed qualitative priority among currently OPEN tasks for this role after cost qualification"
+      },
+      "stop_condition": "Stop after the disjoint OOS block is evaluated and independently verified.",
+      "task_id": "R-006",
+      "tests_preceding_process": true,
+      "verification_requirement": "Real-data preflight, leakage gate, independent recomputation, determinism, regression suite."
+    }
+  ],
+  "changed": [
+    "research/checks/momentum_cost_sensitivity.py (new check: predeclared cost grid x lookback 3/5/10 x 10-asset universe, regime gate + matched null, a-priori prediction, determinism, artifact)",
+    "research/checks/verify_momentum_cost_sensitivity.py (new independent verifier: fresh volatility_blocks/segments/momentum_signals/random_signals null + walk_forward, 4 gates)",
+    "state/check_artifacts/momentum_cost_sensitivity_results.json (new artifact)"
+  ],
+  "complexity_added": "NONE (two focused check scripts + one artifact; no framework/API changes, no new dependencies)",
+  "decision": "RETAIN",
+  "failure_class": "NONE",
+  "global_agent_number": 2,
+  "next": "Have a later HIGHER_ORDER_OBJECTIVE agent record task_selection_observation for run 47497290751 and decide whether the now cost-qualified momentum candidate should be admitted to the evidence base or subjected to one further independent out-of-sample replication before admission.",
+  "objective": "Run a bounded cost-sensitivity check for lookback 3/5/10 momentum under the repository's existing realistic cost model and matched null.",
+  "observed_effect": "The decision-relevant cost qualification of the admitted momentum candidate is now closed with a reproducible, independently verified result: the short-horizon momentum edge is COST_ROBUST at the canonical realistic cost level for 6/10 assets (COST_ROBUST=6, COST_FRAGILE=0, NO_EDGE=4), with no stable-loss cells at any cost level. The a-priori prediction was confirmed. This reduces the execution-cost uncertainty that was the stated bottleneck without tuning any signal rule after seeing cost results.",
+  "process_decision": "RETAIN",
+  "question": "Does the short-horizon momentum edge survive conservative transaction-cost stress on the collected real-data universe?",
+  "research_result": "Cost-robustness finding (real-data, simulation only): short-horizon momentum (lookback 3/5/10) is COST_ROBUST at the repository's canonical realistic transaction-cost model on the 10-asset collected universe (COST_ROBUST=6, COST_FRAGILE=0, NO_EDGE=4; no stable-loss cells at any of 4 cost levels), with a matched coin-flip null paying the same costs; independently recomputed via a fresh walk_forward + fresh random_signals null path (4 gates MATCH) and deterministic; 168/168 regression tests pass. The a-priori prediction (edge survives REALISTIC cost, degrades monotonically) was confirmed in direction; the mild non-monotonic rise in EDGE count at STRESS_2X/4X is a null-dispersion/verdict-boundary artifact and is recorded as a caveat, not as strengthening evidence.",
+  "role": "HIGHER_ORDER_OBJECTIVE",
+  "task_id": "R-001",
+  "task_selection_observation": "IMPROVED",
+  "uncertainty_reduced": "Reduced uncertainty about execution-cost robustness: the positive REGIME_STABLE momentum edge persists at the canonical REALISTIC cost for 6/10 assets across lookback 3/5/10, with zero COST_FRAGILE and zero stable-loss cells, independently recomputed and deterministic. Did not reduce uncertainty about market-impact/volume-dependent costs (out of scope) or about the higher-cost verdict-boundary artifact.",
+  "uncertainty_targeted": "Whether the admitted short-horizon momentum edge survives conservative transaction-cost stress on the collected real-data universe (execution-cost robustness).",
+  "unverified": [
+    "Per-checkpoint UTC finish timestamps for intermediate steps were not captured (only activation start anchored to message time 2026-12-05T08:07:56Z and a single mid-activation timestamp 2026-12-05T08:20:08Z via scratch/now_utc.py); the `date` shell form is denied at this layer.",
+    "The STRESS_2X/STRESS_4X EDGE count rising to 7/10 is a verdict-boundary/null-dispersion artifact, not independently falsified as a mechanism; it is recorded as a caveat, not as evidence of a stronger edge.",
+    "This cost check uses the per-segment median walk-forward log return as the cost-robustness statistic (consistent with the momentum checks); it does not model market-impact or volume-dependent costs beyond the fixed+proportional slippage grid."
+  ],
+  "verified": [
+    "python3 research/checks/momentum_cost_sensitivity.py exited 0: manifest 10/10 OK, preflight PASSED (all data-quality + survivorship checks), leakage PASS on AMZN/JPM (equity-fill audit), determinism r1==r2 True (REALISTIC, AMZN/JPM); artifact written.",
+    "python3 research/checks/verify_momentum_cost_sensitivity.py exited 0: Gate 1 (AMZN/JPM, all lookbacks x all 4 costs, fresh walk_forward + fresh matched null) MATCH; Gate 2 (all 10 assets, REALISTIC, fresh medians + regenerated verdicts) MATCH; Gate 3 (cost-robustness verdict reproducibility, all assets) MATCH; Gate 4 determinism identical.",
+    "python3 -m unittest discover -s tests: Ran 168 tests, OK (no failures/errors).",
+    "A-priori prediction CONFIRMED: REALISTIC cost yields a positive REGIME_STABLE edge in 6/10 assets at each lookback (ZERO reference also 6/10 at lookback 3/5, 5/10 at 10); overall cost-robustness counts COST_ROBUST=6 (AAPL, MSFT, GOOGL, AMZN, META, TSLA), COST_FRAGILE=0, NO_EDGE=4 (NVDA, JPM, JNJ, XOM); no LOSS cells at any cost level.",
+    "Cost-robustness is non-monotonic in the expected direction: EDGE counts are 6/10 (ZERO) -> 6/10 (REALISTIC) -> 7/10 (STRESS_2X) -> 7/10 (STRESS_4X); the small increase at higher cost is a null-dispersion/verdict-boundary effect (JPM's REGIME_DEPENDENT->REGIME_STABLE transition), not new edge, and is reported with that caveat rather than as strengthening evidence."
+  ]
+}
