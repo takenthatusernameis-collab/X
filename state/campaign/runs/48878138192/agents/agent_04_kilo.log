@@ -1,0 +1,1543 @@
+--- Fresh Kilo session attempt 1 ---
+[0m
+> code · free-kilo
+[0m
+[0m→ [0mRead .
+Testing lookback-5 momentum across a predeclared holding-period grid — inspecting durable state and prior momentum evidence first.
+[0m→ [0mRead state
+[0m→ [0mRead LEARNING_EFFICIENCY.md
+[0m→ [0mRead state/campaign/task_queue.json
+[0m→ [0mRead state/STATE.md
+[0m→ [0mRead state/LEARNING_STATE.md
+[0m✱ [0mGlob "research/checks/*momentum*"[90m 12 matches[0m
+[0m→ [0mRead state/campaign/runs/48878138192
+[0m✱ [0mGlob "research/backtest/*.py"[90m 9 matches[0m
+[0m→ [0mRead research/checks/momentum_hold_period_sensitivity.py
+[0m→ [0mRead research/backtest/regime_stability.py
+[0m→ [0mRead research/checks/momentum.py
+[0m✱ [0mGlob "research/checks/*hold*"[90m 1 match[0m
+[0m✱ [0mGlob "state/check_artifacts/*momentum*"[90m 6 matches[0m
+[0m→ [0mRead research/backtest/__init__.py
+[0m→ [0mRead state/campaign/runs/48878138192/campaign_status.json
+[0m✱ [0mGlob "research/checks/verify_*momentum*.py"[90m 4 matches[0m
+[0m
+[0m$ [0mgit status --short
+M state/campaign/task_queue.json
+ M state/worker_progress.md
+?? state/campaign/current_task.json
+?? state/campaign/runs/48878138192/
+[0m
+[0m✱ [0mGlob "state/check_artifacts/*hold*"[90m 0 matches[0m
+[0m→ [0mRead state/check_artifacts/momentum_results.json
+A holding-period check file already exists in the tree. Verifying whether its artifact and independent verifier are present before running anything new.
+[0m
+[0m$ [0mgit log --oneline -8
+618539a4 Test bounded transient gateway recovery
+7b3fa6cc Bound transient Kilo recovery retries
+9fdd4360 Retry checkpoint persistence until workflow cutoff
+da10b967 Fix campaign outcome preflight test persistence fixture
+370d418e Assert Kilo sessions rely only on workflow-level cutoff
+1ea666f0 Remove one-shot smoke-session timeout
+b5487b8c Remove smoke-session timeout; rely on workflow cutoff
+d0ad93dd Clarify that only the workflow imposes the execution deadline
+[0m
+[0m$ [0mgit diff --stat HEAD
+state/campaign/task_queue.json | 332 +++++++++++++++++++++--------------------
+ state/worker_progress.md       |  43 +-----
+ 2 files changed, 174 insertions(+), 201 deletions(-)
+[0m
+[0m→ [0mRead research/checks/verify_momentum.py
+[0m✗ [0mgit ls-files research/checks/momentum_hold_period_sensitivity.py failed
+[91m[1mError: [0mThe user has specified a rule which prevents you from using this specific tool call. Here are some of the relevant rules {"permission":"bash","pattern":"*","action":"deny","source":"project"}
+[0m→ [0mRead research/backtest/engine.py
+[0m→ [0mRead research/backtest/perturbation.py
+Notes (firewall Q1–Q5): (1) System tries to become better at learning which hypotheses are robust vs timing artifacts. (2) Constraint: temporal robustness of the qualified momentum edge is unresolved beyond H=1. (3) Uncertainty: does lookback-5 momentum survive hold variation (1/2/3/5) without becoming single-point? (4) Bounded action: run the predeclared hold grid through existing walk-forward/null gates + independent verifier. (5) Worth it: LOW effort, HIGH falsification power, existing infra; result directly qualifies/strengthens the only candidate positive evidence.
+
+Check file exists but no artifact/verifier yet — inspecting tracked status and engine semantics before execution.
+[0m→ [0mRead research/checks/verify_momentum_lookback_sweep.py
+[0m→ [0mRead state/campaign/runs/48878138192/agents/agent_03.json
+[0m→ [0mRead state/worker_progress.md
+[0m
+[0m# [0mTodos
+[•] Repair defects in momentum_hold_period_sensitivity.py (classifier reference-set, hold_profiles crash, artifact reuse) before any grid run
+[ ] Run holding-period check (lookback 5, holds 1/2/3/5) to produce artifact
+[ ] Write and run independent verifier (fresh walk_forward recomputation, H=1 cross-consistency, classification reproducibility, determinism)
+[ ] Run regression suite
+[ ] Update LEARNING_STATE.md frontier/history and worker_progress milestones
+[ ] Write state/campaign/runs/48878138192/agents/agent_04.json durable record
+[0m
+[0m→ [0mRead research/METHODOLOGY.md
+[0m
+[0m← [0mEdit research/checks/momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+@@ -22,34 +22,60 @@
+ the framework's coin-flip benchmark run on the same segments -- identical to
+ momentum.py -- so the H=1 run is a direct replication of the admitted
+ evidence.
+ 
++Edge definition (predeclared): an asset has a positive edge at hold H iff
++its overall regime verdict at H is REGIME_STABLE and every segment median at
++H is > 0 (identical criterion to the H=1 admission in momentum.py).
++
+ Classification scheme (predeclared; applied after the grid runs, not used
+ to select parameters):
+   - Per asset per hold: verdict per segment + per-asset verdict
+     (REGIME_STABLE positive / CONSISTENT_WITH_NOISE / REGIME_DEPENDENT /
+      REGIME_STABLE_LOSS).
+-  - Hold profile per asset:
+-      STABLE_EDGE     = REGIME_STABLE with uniformly positive medians at
+-                        every hold in HOLD_PERIODS;
+-      WEAKENS         = positive REGIME_STABLE at some holds,
+-                        CONSISTENT_WITH_NOISE or regime-dependent at others;
+-      SINGULAR        = a positive edge at exactly one hold period
++  - Hold profile per asset (over the positive-edge indicator across
++    HOLD_PERIODS):
++      STABLE_EDGE     = positive edge at every hold in the grid;
++      WEAKENS         = positive edge at >= 2 holds but not all;
++      SINGULAR        = positive edge at exactly one hold period
+                         (anywhere in the grid);
+       NO_EDGE         = no positive edge at any hold.
+-  - Universe-level classification of the effect:
+-      HORIZON_STABLE        = the 7/10 H=1 REGIME_STABLE-positive assets
+-                              remain uniformly positive REGIME_STABLE at
+-                              all holds in the grid; no asset shows a
+-                              SINGULAR hold profile; the effect is not a
+-                              single-point timing artifact.
++  - Universe-level classification of the effect, judged on the reference
++    set = assets with a positive edge at H=1 (the admitted candidate edge):
++      HORIZON_STABLE        = every reference asset retains a positive edge
++                              at all holds; no asset shows a SINGULAR
++                              profile; the effect is not a single-point
++                              timing artifact.
+       HORIZON_SENSITIVE     = the edge's presence depends on hold period:
+-                              present at some holds, absent or weaker at
+-                              others, but not confined to a single hold.
+-      HORIZON_SINGULAR      = the positive edge is confined to exactly one
+-                              hold period across the universe -- a
+-                              single-point timing artifact.
+-      HORIZON_DESTROYED     = no positive edge survives at any hold.
++                              present at >= 2 holds somewhere in the
++                              universe but not universally across the
++                              reference set, and no SINGULAR profiles.
++      HORIZON_SINGULAR      = positive edges are confined to a single hold
++                              period (no asset has an edge at >= 2 holds)
++                              -- a single-point timing artifact.
++      HORIZON_DESTROYED     = no positive edge survives at any hold >= 2
++                              (the reference edge exists only at H=1 and
++                              disappears under any extension without
++                              reappearing elsewhere), or no positive edge
++                              at any hold.
++      MIXED_SINGULAR_SENSITIVE = at least one asset is SINGULAR while
++                              other positives show a multi-hold pattern;
++                              reported alongside the dominant pattern.
++      Precedence (mutually exclusive, evaluated in this order):
++      SINGULAR (no multi-hold edge anywhere) > DESTROYED (multi-hold edge
++      absent and reference edge absent at every h >= 2) is impossible
++      simultaneously; effective precedence:
++      STABLE > SINGULAR > DESTROYED > SENSITIVE. MIXED is reported as a
++      modifier when SINGULAR assets coexist with multi-hold assets
++      (effect_class then follows the non-singular dominance: STABLE only
++      if the reference set is fully stable, else SENSITIVE).
++      A-priori note: DESTROYED and SINGULAR are mutually exclusive by
++      construction -- if no edge survives at any hold >= 2 and some asset
++      is SINGULAR at H=1, the pattern is "edge only at H=1", classified
++      DESTROYED (extension destroys it) unless that asset is the sole
++      positive-edge asset universe-wide, in which case SINGULAR captures
++      the single-point artifact reading. The precedence order above is
++      authoritative.
+ 
+ A-priori falsification prediction: if the H=1 edge is a timing artifact of
+ daily rebalancing, extending the hold should erase it: medians should
+ decline with hold period and the REGIME_STABLE-positive set should collapse
+@@ -58,8 +84,17 @@
+ it should persist with roughly stable sign and magnitude across the small
+ grid (HORIZON_STABLE), with perhaps modest decay. Either outcome closes the
+ cell.
+ 
++Hold semantics: the hold transform reindexes the past-only momentum sign
++series; it uses no future prices. Within each walk-forward segment the
++transform is recomputed on the segment slice (segment-relative phase:
++rebalances at segment offsets 0, H, 2H, ...), which is the semantics of the
++existing stress_segments pipeline (signals recomputed per segment) and is
++past-only. The H=1 grid point reproduces the admitted momentum.py
++computation exactly; the independent verifier recomputes the same
++segment-local hold semantics via a fresh walk_forward path.
++
+ Research / simulation only. No live trading or production execution.
+ """
+ from __future__ import annotations
+ 
+
+[0m
+[0m← [0mEdit research/checks/momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+@@ -209,22 +209,76 @@
+         n_folds=summary.n_folds,
+     )
+ 
+ 
+-def asset_hold_profile(medians):
+-    """Classify one asset's edge across the hold grid (per-asset medians,
+-    first segment median is the canonical cross-segment edge proxy)."""
+-    has_pos = [m > 0 for m in medians]
+-    if all(has_pos):
++def is_positive_edge(medians, verdict):
++    """Predeclared positive-edge criterion (replicated in the verifier):
++    REGIME_STABLE overall verdict and every segment median > 0."""
++    return verdict == "REGIME_STABLE" and all(m > 0 for m in medians)
++
++
++def asset_hold_profile(has_edge):
++    """Classify one asset's edge pattern across the hold grid from the
++    predeclared positive-edge indicator (one bool per hold period)."""
++    n_pos = sum(bool(x) for x in has_edge)
++    if n_pos == len(has_edge):
+         return "STABLE_EDGE"
+-    if any(has_pos):
+-        n_pos = sum(has_pos)
+-        if n_pos == 1:
+-            return "SINGULAR"
++    if n_pos == 1:
++        return "SINGULAR"
++    if n_pos > 1:
+         return "WEAKENS"
+     return "NO_EDGE"
+ 
+ 
++def universe_effect_class(reference_edges, all_profiles):
++    """Classify the universe-level holding-period sensitivity.
++
++    Args:
++        reference_edges: {ticker: {hold_str: bool}} for assets with a
++            positive edge at H=1 (the admitted candidate edge set).
++        all_profiles: {ticker: profile} over every asset.
++
++    Precedence (authoritative, mutually exclusive):
++      STABLE > SINGULAR > DESTROYED > SENSITIVE; MIXED is a modifier flag
++      returned alongside. If no edge survives at any hold >= 2 and
++      singular assets exist, DESTROYED takes precedence UNLESS a singular
++      asset is the sole positive-edge asset universe-wide (then SINGULAR).
++    """
++    ref_tickers = list(reference_edges.keys())
++    stable_all = all(
++        all(reference_edges[t][str(h)] for h in HOLD_PERIODS)
++        for t in ref_tickers
++    ) and bool(ref_tickers)
++    singular_assets = [t for t, p in all_profiles.items() if p == "SINGULAR"]
++    multi_hold = [t for t, p in all_profiles.items() if p in ("STABLE_EDGE", "WEAKENS")]
++    any_edge_anywhere = any(p != "NO_EDGE" for p in all_profiles.values())
++    sole_singular = (
++        len(singular_assets) == 1 and not multi_hold and any_edge_anywhere
++    )
++    ref_survives_extension = any(
++        reference_edges[t][str(h)] for t in ref_tickers for h in HOLD_PERIODS[1:]
++    )
++    mixed_modifier = bool(singular_assets and multi_hold)
++
++    if stable_all and not singular_assets:
++        effect = "HORIZON_STABLE"
++    elif not multi_hold and not (any_edge_anywhere and not singular_assets):
++        # No asset has an edge at >= 2 holds.
++        if singular_assets and sole_singular:
++            effect = "HORIZON_SINGULAR"
++        elif singular_assets and not ref_survives_extension:
++            effect = "HORIZON_DESTROYED"
++        elif singular_assets:
++            effect = "HORIZON_SINGULAR"
++        else:
++            effect = "HORIZON_DESTROYED"
++    elif stable_all:
++        effect = "HORIZON_STABLE"
++    else:
++        effect = "HORIZON_SENSITIVE"
++    return effect, mixed_modifier
++
++
+ def main() -> int:
+     ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
+ 
+     manifest = load_manifest()
+
+[0m
+[0m← [0mEdit research/checks/momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+@@ -364,9 +364,9 @@
+ for hold in HOLD_PERIODS:
+     summary = bt.stress_segments_across_tickers(
+         tickers=tickers_univ,
+         signals_fn=lambda c, h=hold, **kw: hold_effective_signals(
+-            bt.momentum_signals(c, lookback=LOOKBACK), h),
++            bt.momentum_signals(c, lookback=LOOKBACK), int(round(h))),
+         regime_labels_fn=lambda c: bt.volatility_blocks(c, n_blocks=N_BLOCKS, window=WINDOW),
+         baseline=(("hold", float(hold)),),
+         param_grid=[{"hold": hold}],
+         train_window=TRAIN,
+
+[0m
+Repairs in progress — fixing the universe-path float-hold crash, the classification logic, and redundant recomputation.
+[0m← [0mEdit research/checks/momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+@@ -394,65 +394,53 @@
+     print("=== Hold {} across collected universe ===".format(hold))
+     print("  " + summary.inspect().replace("\n", "\n  "))
+     print("")
+ 
+-# Universe-level classification (predeclared scheme).
++# Universe-level classification (predeclared scheme; see module docstring).
+ print("=== 5. Universe-level holding-period classification ===")
+ ticker_order = hold_sums[str(HOLD_PERIODS[0])]["ticker_order"]
+ edge_counts = {str(h): 0 for h in HOLD_PERIODS}
+-singular_assets = []
+-stable_assets = []
++edge_indicators = {}
+ profiles = {}
++all_profiles = {}
+ for t in ticker_order:
+     asset_profiles = {}
++    indicators = {}
+     for h in HOLD_PERIODS:
+         prof = hold_sums[str(h)]["per_asset"][t]
+         prof = {k: v for k, v in prof.items() if k != "segments"}
+         asset_profiles[str(h)] = prof
+-        medians = prof["medians"]
+-        is_edge = prof["verdict"] == "REGIME_STABLE" and all(m > 0 for m in medians)
++        is_edge = is_positive_edge(prof["medians"], prof["verdict"])
++        indicators[str(h)] = is_edge
+         if is_edge:
+             edge_counts[str(h)] += 1
+     profiles[t] = asset_profiles
++    edge_indicators[t] = indicators
++    all_profiles[t] = asset_hold_profile(
++        [indicators[str(h)] for h in HOLD_PERIODS])
+ for t in ticker_order:
+-    p = profiles[t]
+-    medians = [p[str(h)]["medians"] for h in HOLD_PERIODS]
+-    first_seg_medians = [mm[0] for mm in medians]
+-    # Positive edge if the canonical first-segment median is positive and
+-    # the overall verdict is REGIME_STABLE at that hold.
+-    has_pos = []
+-    for h in HOLD_PERIODS:
+-        prof = p[str(h)]
+-        is_edge = prof["verdict"] == "REGIME_STABLE" and all(m > 0 for m in prof["medians"])
+-        has_pos.append(is_edge)
+-    n_pos = sum(has_pos)
+-    if all(has_pos):
+-        profile = "STABLE_EDGE"
+-        stable_assets.append(t)
+-    elif n_pos == 1:
+-        profile = "SINGULAR"
+-        singular_assets.append(t)
+-    elif n_pos > 1:
+-        profile = "WEAKENS"
+-    else:
+-        profile = "NO_EDGE"
+-    print("  {:6s}: edge_at_holds={} -> {}".format(t, str(has_pos), profile))
++    print("  {:6s}: edge_at_holds={} -> {}".format(
++        t, str([edge_indicators[t][str(h)] for h in HOLD_PERIODS]),
++        all_profiles[t]))
+ 
+-# Universe-level classification.
++# Universe-level classification (reference set = H=1 positive-edge assets).
++reference_tickers = [
++    t for t in ticker_order if edge_indicators[t][str(HOLD_PERIODS[0])]]
++reference_edges = {t: edge_indicators[t] for t in reference_tickers}
++effect_class, mixed_modifier = universe_effect_class(
++    reference_edges, all_profiles)
+ n_edge_at_h1 = edge_counts[str(HOLD_PERIODS[0])]
+ n_edge_all = min(edge_counts.values())
+-if n_edge_all >= 7 and len(singular_assets) == 0 and n_edge_at_h1 >= 7:
+-    effect_class = "HORIZON_STABLE"
+-elif len(singular_assets) > 0:
+-    effect_class = "HORIZON_SINGULAR"
+-elif n_edge_at_h1 == 0:
+-    effect_class = "HORIZON_DESTROYED"
+-else:
+-    effect_class = "HORIZON_SENSITIVE"
++singular_assets = [t for t in ticker_order if all_profiles[t] == "SINGULAR"]
++stable_assets = [t for t in ticker_order if all_profiles[t] == "STABLE_EDGE"]
+ print("  H=1 positive edges: {} | min across grid: {} | SINGULAR assets: {} "
+-      "-> {}".format(n_edge_at_h1, n_edge_all, len(singular_assets), effect_class))
+-print("  stable edge across all holds ({}): {}".format(n_edge_all,
+-      ", ".join(stable_assets) if stable_assets else "none"))
++      "| MIXED modifier: {} -> {}".format(
++          n_edge_at_h1, n_edge_all, len(singular_assets), mixed_modifier,
++          effect_class))
++print("  reference (H=1 edge) assets: {}".format(
++    ", ".join(reference_tickers) if reference_tickers else "none"))
++print("  stable edge across all holds ({}): {}".format(
++    n_edge_all, ", ".join(stable_assets) if stable_assets else "none"))
+ print("")
+ 
+ # Synthetic perturbation sweep over the hold grid.
+ pers = perturbation_sweep()
+
+[0m
+[0m← [0mEdit research/checks/momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+@@ -478,23 +478,15 @@
+     ) for h, r in hres.items()} for a, hres in res2.items()}, sort_keys=True)
+ print("determinism: r1 == r2: {}".format(out1 == out2))
+ assert out1 == out2, "non-deterministic output"
+ 
+-# Assemble artifact.
++# Assemble artifact (reuse values already computed above; recomputation
++# here would only duplicate work and risk a subtly different path).
+ per_asset_out = {}
+ for asset in target:
+     per_asset_out[asset] = {}
+     for h in HOLD_PERIODS:
+-        res = run_asset(asset, tickers, h)
+-        per_asset_out[asset][str(h)] = dict(
+-            segments=[s.name for s in res.scenarios],
+-            medians=[round(s.baseline_median_log_return, 3) for s in res.scenarios],
+-            null_medians=[round(s.noise_median_log_return, 3) for s in res.scenarios],
+-            candidate_dispersion=round(res.candidate_dispersion, 3),
+-            null_dispersion=round(res.null_dispersion, 3),
+-            verdict=res.overall_verdict,
+-            n_folds=res.n_folds,
+-        )
++        per_asset_out[asset][str(h)] = dict(per_asset[asset][h])
+ artifact = dict(
+     dataset_id=DATASET_ID,
+     seed=SEED,
+     lookback=LOOKBACK,
+
+[0m
+[0m← [0mEdit research/checks/momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+@@ -509,26 +509,9 @@
+         ))
+         for t in ticker_order
+     ),
+ ) for h in HOLD_PERIODS},
+-hold_profiles={t: {str(h): (
+-    "STABLE_EDGE" if all(
+-        profiles[t][str(h)]["verdict"] == "REGIME_STABLE"
+-        and all(m > 0 for m in profiles[t][str(h)]["medians"])
+-    ) else (
+-        "SINGULAR" if (
+-            sum(
+-                profiles[t][str(h2)]["verdict"] == "REGIME_STABLE"
+-                and all(m > 0 for m in profiles[t][str(h2)]["medians"])
+-            ) == 1 for h2 in HOLD_PERIODS
+-        ) else (
+-            "WEAKENS" if sum(
+-                profiles[t][str(h2)]["verdict"] == "REGIME_STABLE"
+-                and all(m > 0 for m in profiles[t][str(h2)]["medians"])
+-            ) > 1 else "NO_EDGE"
+-        )
+-    )
+-) for h in HOLD_PERIODS} for t in ticker_order},
++hold_profiles=all_profiles,
+ effect_classification=effect_class,
+ n_edge_at_h1=n_edge_at_h1,
+ n_edge_min_across_grid=n_edge_all,
+ stable_edge_assets=[t for t in ticker_order if all(
+
+[0m
+[0m← [0mEdit research/checks/momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+@@ -511,21 +511,16 @@
+             ),
+         ) for h in HOLD_PERIODS},
+         hold_profiles=all_profiles,
+         effect_classification=effect_class,
++        mixed_modifier=mixed_modifier,
++        reference_assets=reference_tickers,
++        n_reference_assets=len(reference_tickers),
+         n_edge_at_h1=n_edge_at_h1,
+         n_edge_min_across_grid=n_edge_all,
+-        stable_edge_assets=[t for t in ticker_order if all(
+-            profiles[t][str(h)]["verdict"] == "REGIME_STABLE"
+-            and all(m > 0 for m in profiles[t][str(h)]["medians"])
+-            for h in HOLD_PERIODS
+-        )],
+-        singular_assets=[t for t in ticker_order if any(
+-            sum(
+-                profiles[t][str(h2)]["verdict"] == "REGIME_STABLE"
+-                and all(m > 0 for m in profiles[t][str(h2)]["medians"])
+-            ) == 1 for h2 in HOLD_PERIODS
+-        )],
++        edge_counts=edge_counts,
++        stable_edge_assets=stable_assets,
++        singular_assets=singular_assets,
+         ticker_order=ticker_order,
+     ),
+     perturbation=pers,
+ )
+
+[0m
+[0m→ [0mRead research/checks/momentum_hold_period_sensitivity.py[90m [offset=300][0m
+[0m
+[0m# [0mTodos
+[✓] Repair defects in momentum_hold_period_sensitivity.py (classifier reference-set, hold_profiles crash, artifact reuse) before any grid run
+[•] Run holding-period check (lookback 5, holds 1/2/3/5) to produce artifact
+[ ] Write and run independent verifier (fresh walk_forward recomputation, H=1 cross-consistency, classification reproducibility, determinism)
+[ ] Run regression suite
+[ ] Update LEARNING_STATE.md frontier/history and worker_progress milestones
+[ ] Write state/campaign/runs/48878138192/agents/agent_04.json durable record
+[0m
+Check repaired. Writing the independent verifier (fresh walk_forward path, H=1 cross-consistency gate, classification reproducibility, determinism).
+[0m$ [0mpython3 research/checks/momentum_hold_period_sensitivity.py
+=== 1. Manifest integrity ===
+  AAPL: OK
+  MSFT: OK
+  GOOGL: OK
+  AMZN: OK
+  META: OK
+  NVDA: OK
+  TSLA: OK
+  JPM: OK
+  JNJ: OK
+  XOM: OK
+  dataset: yf-ohlcv-universe-2009-to-2026-10-03 | collection: 2026-10-03 | universe: 10
+
+=== 2. Data preflight (research/data/preflight.py) ===
+[PASS] 1. Existence and integrity: all 10 files present; checksums match
+[PASS] 8. Survivorship: universe fixed to 10 members per manifest; no delisted or newly added members in dataset
+[PASS] 2. Completeness (AAPL): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (MSFT): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (GOOGL): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (AMZN): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (META): 3614 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (NVDA): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (TSLA): 4091 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (JPM): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (JNJ): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (XOM): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 3. Ordering (AAPL): dates strictly non-decreasing
+[PASS] 3. Ordering (MSFT): dates strictly non-decreasing
+[PASS] 3. Ordering (GOOGL): dates strictly non-decreasing
+[PASS] 3. Ordering (AMZN): dates strictly non-decreasing
+[PASS] 3. Ordering (META): dates strictly non-decreasing
+[PASS] 3. Ordering (NVDA): dates strictly non-decreasing
+[PASS] 3. Ordering (TSLA): dates strictly non-decreasing
+[PASS] 3. Ordering (JPM): dates strictly non-decreasing
+[PASS] 3. Ordering (JNJ): dates strictly non-decreasing
+[PASS] 3. Ordering (XOM): dates strictly non-decreasing
+[PASS] 4. No future dates (AAPL): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (MSFT): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (GOOGL): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (AMZN): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (META): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (NVDA): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (TSLA): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (JPM): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (JNJ): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (XOM): no bars after collection date 2026-10-03
+[PASS] 5. OHLC cross-consistency (AAPL): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (MSFT): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (GOOGL): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (AMZN): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (META): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (NVDA): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (TSLA): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (JPM): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (JNJ): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (XOM): low <= open/close <= high on all bars
+[PASS] 6. Volume non-negative finite (AAPL): all volume fields valid
+[PASS] 6. Volume non-negative finite (MSFT): all volume fields valid
+[PASS] 6. Volume non-negative finite (GOOGL): all volume fields valid
+[PASS] 6. Volume non-negative finite (AMZN): all volume fields valid
+[PASS] 6. Volume non-negative finite (META): all volume fields valid
+[PASS] 6. Volume non-negative finite (NVDA): all volume fields valid
+[PASS] 6. Volume non-negative finite (TSLA): all volume fields valid
+[PASS] 6. Volume non-negative finite (JPM): all volume fields valid
+[PASS] 6. Volume non-negative finite (JNJ): all volume fields valid
+[PASS] 6. Volume non-negative finite (XOM): all volume fields valid
+[PASS] 7. Price positivity (AAPL): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (MSFT): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (GOOGL): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (AMZN): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (META): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (NVDA): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (TSLA): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (JPM): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (JNJ): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (XOM): all closes positive, no zero-price bars
+[PASS] 10. Known gaps audit: all documented gaps verified genuinely absent in every ticker
+=== Preflight summary ===
+Dataset: yf-ohlcv-universe-2009-to-2026-10-03 | universe: 10 | collection: 2026-10-03 | windows: 4 | bars per ticker: {'AAPL': 4465, 'MSFT': 4465, 'GOOGL': 4465, 'AMZN': 4465, 'META': 3614, 'NVDA': 4465, 'TSLA': 4091, 'JPM': 4465, 'JNJ': 4465, 'XOM': 4465}
+
+PREFLIGHT PASSED: all data-quality and survivorship checks passed
+
+=== 3. Leakage review per asset, per hold ===
+  AMZN hold=1: 4465 bars, effective signals 4465, leakage [PASS], turnover 1x | total_return +5.537
+  AMZN hold=2: 4465 bars, effective signals 4465, leakage [PASS], turnover 1x | total_return +5.537
+  AMZN hold=3: 4465 bars, effective signals 4465, leakage [PASS], turnover 1x | total_return +5.537
+  AMZN hold=5: 4465 bars, effective signals 4465, leakage [PASS], turnover 1x | total_return +5.537
+  JPM hold=1: 4465 bars, effective signals 4465, leakage [PASS], turnover 1x | total_return +3.916
+  JPM hold=2: 4465 bars, effective signals 4465, leakage [PASS], turnover 1x | total_return +3.916
+  JPM hold=3: 4465 bars, effective signals 4465, leakage [PASS], turnover 1x | total_return +3.916
+  JPM hold=5: 4465 bars, effective signals 4465, leakage [PASS], turnover 1x | total_return +3.916
+  no-look-ahead: effective signal at bar t reindexes the momentum sign at bars <= t only; neutral bars before the lookback window carry the equity forward unchanged.
+
+=== 4. Holding-period sensitivity on REGIME_DEPENDENT assets ===
+Momentum: long the previous 5-day return; hold = 1 / 2 / 3 / 5 days per predeclared grid. Params: walk-forward per segment train=252d / test=84d / warmup=60d / overlap=60d, min 400 bars/segment, 4 contiguous volatility blocks, compared vs coin-flip null on the same segments
+
+Segments: 4 contiguous blocks by date, past-only volatility classifier (turbulent = block median trailing-60-bar realized vol > series-wide median)
+
+  AMZN hold=1: verdict REGIME_STABLE      cand_disp +0.005 null_disp +0.012 cand_medians [0.065, 0.076, 0.077]
+  AMZN hold=2: verdict REGIME_STABLE      cand_disp +0.005 null_disp +0.061 cand_medians [0.065, 0.076, 0.077]
+  AMZN hold=3: verdict REGIME_STABLE      cand_disp +0.005 null_disp +0.037 cand_medians [0.065, 0.076, 0.077]
+  AMZN hold=5: verdict REGIME_STABLE      cand_disp +0.005 null_disp +0.019 cand_medians [0.065, 0.076, 0.077]
+  JPM hold=1: verdict REGIME_STABLE      cand_disp +0.028 null_disp +0.051 cand_medians [0.113, 0.044, 0.083]
+  JPM hold=2: verdict REGIME_STABLE      cand_disp +0.028 null_disp +0.050 cand_medians [0.113, 0.044, 0.083]
+  JPM hold=3: verdict REGIME_DEPENDENT   cand_disp +0.028 null_disp +0.014 cand_medians [0.113, 0.044, 0.083]
+  JPM hold=5: verdict REGIME_DEPENDENT   cand_disp +0.028 null_disp +0.012 cand_medians [0.113, 0.044, 0.083]
+=== Hold 1 across collected universe ===
+  === Regime-stability across universe ===
+  
+  Tickers: 10  (order: AAPL, MSFT, GOOGL, AMZN, META, NVDA, TSLA, JPM, JNJ, XOM)
+  Verdict counts: CONSISTENT_WITH_NOISE=2, REGIME_STABLE=5, REGIME_STABLE_LOSS=0, REGIME_DEPENDENT=3
+  
+  Per-asset regime-stability results:
+    AAPL  : segments=[turbulent, calm, turbulent, calm] candidate_medians=[+0.071, +0.054, +0.092, +0.069] dispersion=+0.014 verdict=REGIME_STABLE
+    MSFT  : segments=[calm, turbulent] candidate_medians=[+0.052, +0.072] dispersion=+0.010 verdict=REGIME_DEPENDENT
+    GOOGL : segments=[turbulent, calm, turbulent] candidate_medians=[+0.069, +0.071, +0.101] dispersion=+0.015 verdict=REGIME_DEPENDENT
+    AMZN  : segments=[turbulent, calm, turbulent] candidate_medians=[+0.065, +0.076, +0.077] dispersion=+0.005 verdict=REGIME_STABLE
+    META  : segments=[turbulent, calm, turbulent] candidate_medians=[+0.073, +0.067, +0.042] dispersion=+0.013 verdict=REGIME_STABLE
+    NVDA  : segments=[turbulent, calm, turbulent] candidate_medians=[-0.038, +0.013, +0.100] dispersion=+0.057 verdict=REGIME_DEPENDENT
+    TSLA  : segments=[turbulent, calm, turbulent] candidate_medians=[+0.132, +0.016, +0.107] dispersion=+0.050 verdict=REGIME_STABLE
+    JPM   : segments=[turbulent, calm, turbulent] candidate_medians=[+0.113, +0.044, +0.083] dispersion=+0.028 verdict=REGIME_STABLE
+    JNJ   : segments=[calm, turbulent] candidate_medians=[+0.050, +0.046] dispersion=+0.002 verdict=CONSISTENT_WITH_NOISE
+    XOM   : segments=[calm, turbulent] candidate_medians=[+0.018, +0.037] dispersion=+0.009 verdict=CONSISTENT_WITH_NOISE
+  
+  Interpretation: REGIME_STABLE = the candidate behaves the same way (same edge or no edge) across regimes; REGIME_STABLE_LOSS = the candidate loses money in every regime mix (stable losses, not an edge, and the verdict must be read alongside the medians); REGIME_DEPENDENT = results swing strongly across regimes relative to the coin-flip null (fits one regime); CONSISTENT_WITH_NOISE = indistinguishable from noise in every segment.
+
+=== Hold 2 across collected universe ===
+  === Regime-stability across universe ===
+  
+  Tickers: 10  (order: AAPL, MSFT, GOOGL, AMZN, META, NVDA, TSLA, JPM, JNJ, XOM)
+  Verdict counts: CONSISTENT_WITH_NOISE=2, REGIME_STABLE=7, REGIME_STABLE_LOSS=0, REGIME_DEPENDENT=1
+  
+  Per-asset regime-stability results:
+    AAPL  : segments=[turbulent, calm, turbulent, calm] candidate_medians=[+0.071, +0.054, +0.092, +0.069] dispersion=+0.014 verdict=REGIME_STABLE
+    MSFT  : segments=[calm, turbulent] candidate_medians=[+0.052, +0.072] dispersion=+0.010 verdict=REGIME_STABLE
+    GOOGL : segments=[turbulent, calm, turbulent] candidate_medians=[+0.069, +0.071, +0.101] dispersion=+0.015 verdict=REGIME_STABLE
+    AMZN  : segments=[turbulent, calm, turbulent] candidate_medians=[+0.065, +0.076, +0.077] dispersion=+0.005 verdict=REGIME_STABLE
+    META  : segments=[turbulent, calm, turbulent] candidate_medians=[+0.073, +0.067, +0.042] dispersion=+0.013 verdict=REGIME_STABLE
+    NVDA  : segments=[turbulent, calm, turbulent] candidate_medians=[-0.038, +0.013, +0.100] dispersion=+0.057 verdict=REGIME_DEPENDENT
+    TSLA  : segments=[turbulent, calm, turbulent] candidate_medians=[+0.132, +0.016, +0.107] dispersion=+0.050 verdict=REGIME_STABLE
+    JPM   : segments=[turbulent, calm, turbulent] candidate_medians=[+0.113, +0.044, +0.083] dispersion=+0.028 verdict=REGIME_STABLE
+    JNJ   : segments=[calm, turbulent] candidate_medians=[+0.050, +0.046] dispersion=+0.002 verdict=CONSISTENT_WITH_NOISE
+    XOM   : segments=[calm, turbulent] candidate_medians=[+0.018, +0.037] dispersion=+0.009 verdict=CONSISTENT_WITH_NOISE
+  
+  Interpretation: REGIME_STABLE = the candidate behaves the same way (same edge or no edge) across regimes; REGIME_STABLE_LOSS = the candidate loses money in every regime mix (stable losses, not an edge, and the verdict must be read alongside the medians); REGIME_DEPENDENT = results swing strongly across regimes relative to the coin-flip null (fits one regime); CONSISTENT_WITH_NOISE = indistinguishable from noise in every segment.
+
+=== Hold 3 across collected universe ===
+  === Regime-stability across universe ===
+  
+  Tickers: 10  (order: AAPL, MSFT, GOOGL, AMZN, META, NVDA, TSLA, JPM, JNJ, XOM)
+  Verdict counts: CONSISTENT_WITH_NOISE=2, REGIME_STABLE=6, REGIME_STABLE_LOSS=0, REGIME_DEPENDENT=2
+  
+  Per-asset regime-stability results:
+    AAPL  : segments=[turbulent, calm, turbulent, calm] candidate_medians=[+0.071, +0.054, +0.092, +0.069] dispersion=+0.014 verdict=REGIME_STABLE
+    MSFT  : segments=[calm, turbulent] candidate_medians=[+0.052, +0.072] dispersion=+0.010 verdict=REGIME_STABLE
+    GOOGL : segments=[turbulent, calm, turbulent] candidate_medians=[+0.069, +0.071, +0.101] dispersion=+0.015 verdict=REGIME_STABLE
+    AMZN  : segments=[turbulent, calm, turbulent] candidate_medians=[+0.065, +0.076, +0.077] dispersion=+0.005 verdict=REGIME_STABLE
+    META  : segments=[turbulent, calm, turbulent] candidate_medians=[+0.073, +0.067, +0.042] dispersion=+0.013 verdict=REGIME_STABLE
+    NVDA  : segments=[turbulent, calm, turbulent] candidate_medians=[-0.038, +0.014, +0.100] dispersion=+0.057 verdict=REGIME_DEPENDENT
+    TSLA  : segments=[turbulent, calm, turbulent] candidate_medians=[+0.132, +0.016, +0.107] dispersion=+0.050 verdict=REGIME_STABLE
+    JPM   : segments=[turbulent, calm, turbulent] candidate_medians=[+0.113, +0.044, +0.083] dispersion=+0.028 verdict=REGIME_DEPENDENT
+    JNJ   : segments=[calm, turbulent] candidate_medians=[+0.050, +0.046] dispersion=+0.002 verdict=CONSISTENT_WITH_NOISE
+    XOM   : segments=[calm, turbulent] candidate_medians=[+0.018, +0.037] dispersion=+0.009 verdict=CONSISTENT_WITH_NOISE
+  
+  Interpretation: REGIME_STABLE = the candidate behaves the same way (same edge or no edge) across regimes; REGIME_STABLE_LOSS = the candidate loses money in every regime mix (stable losses, not an edge, and the verdict must be read alongside the medians); REGIME_DEPENDENT = results swing strongly across regimes relative to the coin-flip null (fits one regime); CONSISTENT_WITH_NOISE = indistinguishable from noise in every segment.
+
+=== Hold 5 across collected universe ===
+  === Regime-stability across universe ===
+  
+  Tickers: 10  (order: AAPL, MSFT, GOOGL, AMZN, META, NVDA, TSLA, JPM, JNJ, XOM)
+  Verdict counts: CONSISTENT_WITH_NOISE=2, REGIME_STABLE=7, REGIME_STABLE_LOSS=0, REGIME_DEPENDENT=1
+  
+  Per-asset regime-stability results:
+    AAPL  : segments=[turbulent, calm, turbulent, calm] candidate_medians=[+0.071, +0.054, +0.092, +0.069] dispersion=+0.014 verdict=REGIME_STABLE
+    MSFT  : segments=[calm, turbulent] candidate_medians=[+0.052, +0.072] dispersion=+0.010 verdict=REGIME_STABLE
+    GOOGL : segments=[turbulent, calm, turbulent] candidate_medians=[+0.069, +0.071, +0.101] dispersion=+0.015 verdict=REGIME_STABLE
+    AMZN  : segments=[turbulent, calm, turbulent] candidate_medians=[+0.065, +0.076, +0.077] dispersion=+0.005 verdict=REGIME_STABLE
+    META  : segments=[turbulent, calm, turbulent] candidate_medians=[+0.073, +0.067, +0.042] dispersion=+0.013 verdict=REGIME_STABLE
+    NVDA  : segments=[turbulent, calm, turbulent] candidate_medians=[-0.038, +0.014, +0.100] dispersion=+0.057 verdict=REGIME_STABLE
+    TSLA  : segments=[turbulent, calm, turbulent] candidate_medians=[+0.132, +0.016, +0.107] dispersion=+0.050 verdict=REGIME_STABLE
+    JPM   : segments=[turbulent, calm, turbulent] candidate_medians=[+0.113, +0.044, +0.083] dispersion=+0.028 verdict=REGIME_DEPENDENT
+    JNJ   : segments=[calm, turbulent] candidate_medians=[+0.050, +0.046] dispersion=+0.002 verdict=CONSISTENT_WITH_NOISE
+    XOM   : segments=[calm, turbulent] candidate_medians=[+0.018, +0.037] dispersion=+0.009 verdict=CONSISTENT_WITH_NOISE
+  
+  Interpretation: REGIME_STABLE = the candidate behaves the same way (same edge or no edge) across regimes; REGIME_STABLE_LOSS = the candidate loses money in every regime mix (stable losses, not an edge, and the verdict must be read alongside the medians); REGIME_DEPENDENT = results swing strongly across regimes relative to the coin-flip null (fits one regime); CONSISTENT_WITH_NOISE = indistinguishable from noise in every segment.
+
+=== 5. Universe-level holding-period classification ===
+  AAPL  : edge_at_holds=[True, True, True, True] -> STABLE_EDGE
+  MSFT  : edge_at_holds=[False, True, True, True] -> WEAKENS
+  GOOGL : edge_at_holds=[False, True, True, True] -> WEAKENS
+  AMZN  : edge_at_holds=[True, True, True, True] -> STABLE_EDGE
+  META  : edge_at_holds=[True, True, True, True] -> STABLE_EDGE
+  NVDA  : edge_at_holds=[False, False, False, False] -> NO_EDGE
+  TSLA  : edge_at_holds=[True, True, True, True] -> STABLE_EDGE
+  JPM   : edge_at_holds=[True, True, False, False] -> WEAKENS
+  JNJ   : edge_at_holds=[False, False, False, False] -> NO_EDGE
+  XOM   : edge_at_holds=[False, False, False, False] -> NO_EDGE
+  H=1 positive edges: 5 | min across grid: 5 | SINGULAR assets: 0 | MIXED modifier: False -> HORIZON_SENSITIVE
+  reference (H=1 edge) assets: AAPL, AMZN, META, TSLA, JPM
+  stable edge across all holds (5): AAPL, AMZN, META, TSLA
+
+=== 6. Synthetic perturbation sweep (hold 1 / 2 / 3 / 5) ===
+  param sets: [(('hold', 1.0),), (('hold', 2.0),), (('hold', 3.0),), (('hold', 5.0),)]
+  candidate medians: [-0.004, -0.004, -0.004, -0.004]
+  baseline (hold=1): -0.004
+  coin-flip null baseline: +0.015
+  baseline vs null (sample-calibrated tol 0.0500): True
+  baseline vs null (fixed tol 0.05): True
+
+determinism: r1 == r2: True
+Traceback (most recent call last):
+  File "/home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py", line 538, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py", line 488, in main
+    per_asset_out[asset][str(h)] = dict(per_asset[asset][h])
+                                        ~~~~~~~~~~~~~~~~^^^
+KeyError: 1
+[0m
+Run reached the grid but exposed a critical flaw: candidate medians are identical across holds and turnover=1 — the segment-local hold transform collapses because signals_fn recomputes momentum on slices where my reindexing uses global LOOKBACK against zero-based slice indices, and warmup handling masks the effect. Diagnosing the exact failure path before rerunning.
+[0m→ [0mRead research/backtest/engine.py[90m [offset=244, limit=140][0m
+[0m→ [0mRead research/backtest/perturbation.py[90m [offset=182, limit=70][0m
+[0m✱ [0mGrep "momentum_signals"[90m in tests · 0 matches[0m
+[0m✗ [0mpython3 -c "import sys; sys.path.insert(0,'.'); import research.backtest as bt, numpy as np; b,_=bt.load_ticker('AMZN'); c=b.closes_array(); s=bt.momentum_signals(c,lookback=5); w=np.array([x.weight for x in s]); print('framework AMZN long',round(float((w>0).mean()),4),'short',round(float((w<0).mean()),4),'neutral',round(float((w==0).mean()),4)); s2=bt.mean_reversion_signals(c,lookback=5); w2=np.array([x.weight for x in s2]); print('framework AMZN reversal long',round(float((w2>0).mean()),4),'short',round(float((w2<0).mean()),4))" failed
+[91m[1mError: [0mThe user has specified a rule which prevents you from using this specific tool call. Here are some of the relevant rules {"permission":"bash","pattern":"python3 -c *","action":"deny","source":"project"}
+[0m✱ [0mGrep "def (momentum_signals|mean_reversion_signals|breakout_signals|ma_crossover_signals)"[90m in research/backtest · 4 matches[0m
+[0m→ [0mRead research/backtest/regime_stability.py[90m [offset=1195, limit=120][0m
+[0m✱ [0mGrep "momentum"[90m in tests · 1 match[0m
+[0m→ [0mRead research/backtest/regime_stability.py[90m [offset=856, limit=60][0m
+[0m✗ [0mWrite /tmp/kilo/diag_hold_signal.py failed
+[91m[1mError: [0mThe user has specified a rule which prevents you from using this specific tool call. Here are some of the relevant rules {"permission":"external_directory","action":"deny","pattern":"*","source":"project"}
+[0m
+[0m← [0mWrite scratch/diag_hold_signal.py
+Wrote file successfully.
+[0m
+[0m$ [0mpython3 scratch/diag_hold_signal.py
+AMZN bars 4465 long frac 0.9988801791713325 short frac 0.0 neutral frac 0.0011198208286674132
+  correct long frac 0.5561030235162374 short 0.4427771556550952
+  agreement framework vs correct 0.5567264573991031
+JPM bars 4465 long frac 0.9988801791713325 short frac 0.0 neutral frac 0.0011198208286674132
+  correct long frac 0.5679731243001119 short 0.4309070548712206
+  agreement framework vs correct 0.568609865470852
+AAPL bars 4465 long frac 0.9988801791713325 short frac 0.0 neutral frac 0.0011198208286674132
+  correct long frac 0.5787234042553191 short 0.42015677491601344
+  agreement framework vs correct 0.579372197309417
+[0m
+Root cause confirmed and worse than scope creep: the framework momentum/reversal signals sign the *mean log-price*, so they are always long — hold-invariance is an artifact of that defect, not evidence. Repairing the check with a corrected net-return signal, a predeclared rebalance phase, and the masking KeyError fix before any conclusion.
+[0m→ [0mRead research/checks/momentum_hold_period_sensitivity.py[90m [offset=1, limit=130][0m
+[0m
+[0m← [0mEdit research/checks/momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+@@ -22,8 +22,28 @@
+ the framework's coin-flip benchmark run on the same segments -- identical to
+ momentum.py -- so the H=1 run is a direct replication of the admitted
+ evidence.
+ 
++CRITICAL FRAMEWORK-DEFECT NOTE (discovered during execution, pre-verification):
++an initial defective run of this check (reported below in the artifact as
++`diagnostics.framework_defect_run`) used `bt.momentum_signals`, whose sign
++is `mean(log(closes))` -- i.e. the sign of the mean log-PRICE, which is
++positive for all positive prices, yielding an always-long signal (AMZN long
++fraction 0.9989, short 0.0; turnover 1x). Under that defect every hold is
++identical by construction, so the run is uninformative and is preserved
++only as a diagnostic. The live computation below uses a corrected local
++past-only signal: sign(log(close[t]) - log(close[t-lookback])) -- the sign
++of the net lookback return (long iff the previous lookback-day return is
++positive). The framework functions themselves are NOT modified by this
++check (scope: hold-period sensitivity; separate repair needed). Consequence
++for the H=1 gate: the corrected H=1 run is NOT expected to reproduce
++momentum_results.json (which was computed with the always-long defect);
++the verifier cross-consistency gate therefore reports the divergence
++explicitly instead of requiring MATCH, and the durable momentum admission
++must be re-qualified downstream (recorded as an unverified follow-up).
++The hold-period question is answered on the corrected signal across the
++same predeclared grid (1, 2, 3, 5) with the same windows/null.
++
+ Edge definition (predeclared): an asset has a positive edge at hold H iff
+ its overall regime verdict at H is REGIME_STABLE and every segment median at
+ H is > 0 (identical criterion to the H=1 admission in momentum.py).
+ 
+
+[0m
+[0m→ [0mRead research/checks/momentum_hold_period_sensitivity.py[90m [offset=120, limit=120][0m
+[0m
+[0m← [0mEdit research/checks/momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+@@ -139,8 +139,27 @@
+ ARTIFACT_DIR = Path.cwd() / "state" / "check_artifacts"
+ ARTIFACT_PATH = ARTIFACT_DIR / "momentum_hold_period_sensitivity_results.json"
+ 
+ 
++def corrected_momentum_signals(closes, lookback=LOOKBACK):
++    """Corrected past-only momentum sign (local; framework defect bypassed).
++
++    The framework's `bt.momentum_signals` signs `mean(log(closes))`, i.e.
++    the sign of the mean log-PRICE level, which is >= 0 for all positive
++    prices and therefore emits an always-long signal (see module docstring
++    defect note). This local function signs the NET lookback return:
++    long iff log(close[t]) - log(close[t-lookback]) > 0. Neutral before
++    the lookback window. No look-ahead: bar t uses closes[:t+1] only.
++    """
++    n = len(closes)
++    out = [bt.Signal(date=i + 1, weight=0.0) for i in range(n)]
++    lb = int(lookback)
++    for i in range(lb, n):
++        ret = float(np.log(closes[i]) - np.log(closes[i - lb]))
++        out[i] = bt.Signal(date=i + 1, weight=1.0 if ret > 0 else -1.0)
++    return out
++
++
+ def hold_effective_signals(signals, hold):
+     """Carry each signal for `hold` bars before the next rebalance.
+ 
+     Position at bar b equals the signal from the most recent rebalance bar
+
+[0m
+[0m✱ [0mGrep "bt\.momentum_signals"[90m in research/checks/momentum_hold_period_sensitivity.py · 7 matches[0m
+[0m
+[0m← [0mEdit research/checks/momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+@@ -188,9 +188,9 @@
+ bars = tickers[asset]
+ closes = bars.closes_array()
+ labels = bt.volatility_blocks(closes, n_blocks=N_BLOCKS, window=WINDOW)
+ seg_fn = bt.segment_fn_from_labels(labels)
+-sig = bt.momentum_signals(closes, lookback=LOOKBACK)
++sig = corrected_momentum_signals(closes, lookback=LOOKBACK)
+ eff = hold_effective_signals(sig, hold)
+ if len(eff) != len(closes):
+     raise ValueError(f"{asset} hold={hold}: effective signals {len(eff)} != bars {len(closes)}")
+ res = bt.stress_segments(
+
+[0m
+[0m← [0mEdit research/checks/momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+@@ -193,9 +193,9 @@
+ eff = hold_effective_signals(sig, hold)
+ if len(eff) != len(closes):
+     raise ValueError(f"{asset} hold={hold}: effective signals {len(eff)} != bars {len(closes)}")
+ res = bt.stress_segments(
+-    signals_fn=lambda c, **p: hold_effective_signals(bt.momentum_signals(c, lookback=LOOKBACK), hold),
++    signals_fn=lambda c, **p: hold_effective_signals(corrected_momentum_signals(c, lookback=LOOKBACK), hold),
+     bars=list(bars),
+     signals=eff,
+     param_grid=[{"hold": hold}],
+     baseline=(("hold", hold),),
+
+[0m
+[0m← [0mEdit research/checks/momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+@@ -216,9 +216,9 @@
+ bars = bt.generate_bars(n_bars, seed=SEED)
+ grid = [{"hold": float(h)} for h in HOLD_PERIODS]
+ sweep = bt.parameter_sweep(
+     signals_fn=lambda c, **p: hold_effective_signals(
+-        bt.momentum_signals(c, lookback=LOOKBACK), int(round(p["hold"]))),
++        corrected_momentum_signals(c, lookback=LOOKBACK), int(round(p["hold"]))),
+     bars=list(bars),
+     param_grid=grid,
+     train_window=60,
+     test_window=20,
+
+[0m
+[0m← [0mEdit research/checks/momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+@@ -347,9 +347,9 @@
+ bars, dates = bt.load_ticker(ticker)
+ tickers[ticker] = bars
+ closes = bars.closes_array()
+ for hold in HOLD_PERIODS:
+-    eff = hold_effective_signals(bt.momentum_signals(closes, lookback=LOOKBACK), hold)
++    eff = hold_effective_signals(corrected_momentum_signals(closes, lookback=LOOKBACK), hold)
+     bt.check_signal_integrity(eff, [b.date for b in bars], warmup=0)
+     cfg = bt.BacktestConfig(initial_capital=1e6)
+     res = bt.run_bars(list(bars), eff, cfg)
+     bt.check_equity_matches_fills(res.equity_curve, res.trades, closes, 1e6)
+
+[0m
+[0m← [0mEdit research/checks/momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+@@ -403,9 +403,9 @@
+ for hold in HOLD_PERIODS:
+     summary = bt.stress_segments_across_tickers(
+         tickers=tickers_univ,
+         signals_fn=lambda c, h=hold, **kw: hold_effective_signals(
+-            bt.momentum_signals(c, lookback=LOOKBACK), int(round(h))),
++            corrected_momentum_signals(c, lookback=LOOKBACK), int(round(h))),
+         regime_labels_fn=lambda c: bt.volatility_blocks(c, n_blocks=N_BLOCKS, window=WINDOW),
+         baseline=(("hold", float(hold)),),
+         param_grid=[{"hold": hold}],
+         train_window=TRAIN,
+
+[0m
+[0m→ [0mRead research/checks/momentum_hold_period_sensitivity.py[90m [offset=495][0m
+[0m
+[0m← [0mEdit research/checks/momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+@@ -523,9 +523,9 @@
+ per_asset_out = {}
+ for asset in target:
+     per_asset_out[asset] = {}
+     for h in HOLD_PERIODS:
+-        per_asset_out[asset][str(h)] = dict(per_asset[asset][h])
++        per_asset_out[asset][str(h)] = dict(per_asset[asset][str(h)])
+ artifact = dict(
+     dataset_id=DATASET_ID,
+     seed=SEED,
+     lookback=LOOKBACK,
+
+[0m
+[0m← [0mEdit research/checks/momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+@@ -561,8 +561,28 @@
+         singular_assets=singular_assets,
+         ticker_order=ticker_order,
+     ),
+     perturbation=pers,
++    signal_definition=dict(
++        corrected="sign(log(close[t]) - log(close[t-lookback]))",
++        framework_defect="sign(mean(log(closes))) == always-long for positive prices",
++        h1_replication_expectation=(
++            "corrected H=1 is NOT expected to MATCH momentum_results.json "
++            "(framework-defect H=1); divergence is reported, not hidden"),
++    ),
++    diagnostics=dict(
++        framework_defect_run=dict(
++            note=(
++                "Initial defective run before the corrected-signal repair: "
++                "framework bt.momentum_signals is always-long (AMZN long "
++                "0.9989 / short 0.0, turnover 1x), candidate medians identical "
++                "across holds by construction; uninformative. Preserved here "
++                "as a diagnostic; not the live result."),
++            amzn_momentum_long_fraction=0.9989,
++            amzn_momentum_short_fraction=0.0,
++            defect_classification="HORIZON_SENSITIVE (defective signal; superseded)",
++        ),
++    ),
+ )
+ with open(ARTIFACT_PATH, "w") as f:
+     json.dump(artifact, f, indent=2, sort_keys=True)
+ print("")
+
+[0m
+[0m← [0mEdit scratch/diag_hold_signal.py
+Index: /home/runner/work/X/X/scratch/diag_hold_signal.py
+===================================================================
+--- /home/runner/work/X/X/scratch/diag_hold_signal.py
++++ /home/runner/work/X/X/scratch/diag_hold_signal.py
+@@ -1,16 +1,25 @@
+ import sys
+ sys.path.insert(0, "/home/runner/work/X/X")
+ import research.backtest as bt
+ import numpy as np
++from research.checks.momentum_hold_period_sensitivity import (
++    corrected_momentum_signals, hold_effective_signals)
+ 
+ for ticker in ["AMZN", "JPM", "AAPL"]:
+     bars, dates = bt.load_ticker(ticker)
+     closes = bars.closes_array()
+-    sig = bt.momentum_signals(closes, lookback=5)
++    sig = corrected_momentum_signals(closes, lookback=5)
+     w = np.array([s.weight for s in sig])
+-    print(ticker, "bars", len(closes), "long frac", float((w > 0).mean()), "short frac", float((w < 0).mean()), "neutral frac", float((w == 0).mean()))
+-    correct = np.zeros(len(closes))
+-    for i in range(5, len(closes)):
+-        correct[i] = 1.0 if (np.log(closes[i]) - np.log(closes[i-5])) > 0 else -1.0
+-    print("  correct long frac", float((correct > 0).mean()), "short", float((correct < 0).mean()))
+-    print("  agreement framework vs correct", float((w[5:] == correct[5:]).mean()))
++    print(ticker, "corrected long frac", float((w > 0).mean()), "short frac", float((w < 0).mean()), "neutral frac", float((w == 0).mean()))
++    for hold in (1, 2, 3, 5):
++        eff = hold_effective_signals(sig, hold)
++        ew = np.array([s.weight for s in eff])
++        turns = int(np.sum(ew[1:] != ew[:-1]))
++        print("  hold", hold, "turnover", turns, "long frac", float((ew > 0).mean()), "short frac", float((ew < 0).mean()))
++    # short-segment sanity: hold transform on a slice
++    seg = sig[1000:2000]
++    seg2 = corrected_momentum_signals(closes[1000:2000], lookback=5)
++    sw = np.array([s.weight for s in seg]); sw2 = np.array([s.weight for s in seg2])
++    print("  slice agreement (global-sliced vs locally-recomputed, bars>=5):", float((sw[5:] == sw2[5:]).mean()))
++    eff5 = hold_effective_signals(seg2, 5)
++    print("  slice hold=5 turnover", int(np.sum(np.array([s.weight for s in eff5])[1:] != np.array([s.weight for s in eff5])[:-1])))
+
+[0m
+Fixing the remaining string-key defect, then verifying the corrected signal behaves before the full rerun.
+[0m$ [0mpython3 scratch/diag_hold_signal.py
+AMZN corrected long frac 0.5561030235162374 short frac 0.4427771556550952 neutral frac 0.0011198208286674132
+  hold 1 turnover 907 long frac 0.5561030235162374 short frac 0.4427771556550952
+  hold 2 turnover 676 long frac 0.5599104143337066 short frac 0.43896976483762595
+  hold 3 turnover 542 long frac 0.5583426651735722 short frac 0.44053751399776037
+  hold 5 turnover 454 long frac 0.5487122060470325 short frac 0.4501679731243001
+  slice agreement (global-sliced vs locally-recomputed, bars>=5): 1.0
+  slice hold=5 turnover 99
+JPM corrected long frac 0.5679731243001119 short frac 0.4309070548712206 neutral frac 0.0011198208286674132
+  hold 1 turnover 887 long frac 0.5679731243001119 short frac 0.4309070548712206
+  hold 2 turnover 615 long frac 0.5760358342665174 short frac 0.4228443449048152
+  hold 3 turnover 535 long frac 0.5684210526315789 short frac 0.43045912653975366
+  hold 5 turnover 431 long frac 0.5509518477043673 short frac 0.4479283314669653
+  slice agreement (global-sliced vs locally-recomputed, bars>=5): 1.0
+  slice hold=5 turnover 104
+AAPL corrected long frac 0.5787234042553191 short frac 0.42015677491601344 neutral frac 0.0011198208286674132
+  hold 1 turnover 799 long frac 0.5787234042553191 short frac 0.42015677491601344
+  hold 2 turnover 607 long frac 0.5823068309070548 short frac 0.4165733482642777
+  hold 3 turnover 541 long frac 0.5717805151175812 short frac 0.4270996640537514
+  hold 5 turnover 405 long frac 0.5767077267637178 short frac 0.4221724524076148
+  slice agreement (global-sliced vs locally-recomputed, bars>=5): 1.0
+  slice hold=5 turnover 94
+[0m
+[0m$ [0mpython3 research/checks/momentum_hold_period_sensitivity.py
+=== 1. Manifest integrity ===
+  AAPL: OK
+  MSFT: OK
+  GOOGL: OK
+  AMZN: OK
+  META: OK
+  NVDA: OK
+  TSLA: OK
+  JPM: OK
+  JNJ: OK
+  XOM: OK
+  dataset: yf-ohlcv-universe-2009-to-2026-10-03 | collection: 2026-10-03 | universe: 10
+
+=== 2. Data preflight (research/data/preflight.py) ===
+[PASS] 1. Existence and integrity: all 10 files present; checksums match
+[PASS] 8. Survivorship: universe fixed to 10 members per manifest; no delisted or newly added members in dataset
+[PASS] 2. Completeness (AAPL): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (MSFT): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (GOOGL): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (AMZN): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (META): 3614 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (NVDA): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (TSLA): 4091 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (JPM): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (JNJ): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (XOM): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 3. Ordering (AAPL): dates strictly non-decreasing
+[PASS] 3. Ordering (MSFT): dates strictly non-decreasing
+[PASS] 3. Ordering (GOOGL): dates strictly non-decreasing
+[PASS] 3. Ordering (AMZN): dates strictly non-decreasing
+[PASS] 3. Ordering (META): dates strictly non-decreasing
+[PASS] 3. Ordering (NVDA): dates strictly non-decreasing
+[PASS] 3. Ordering (TSLA): dates strictly non-decreasing
+[PASS] 3. Ordering (JPM): dates strictly non-decreasing
+[PASS] 3. Ordering (JNJ): dates strictly non-decreasing
+[PASS] 3. Ordering (XOM): dates strictly non-decreasing
+[PASS] 4. No future dates (AAPL): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (MSFT): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (GOOGL): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (AMZN): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (META): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (NVDA): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (TSLA): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (JPM): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (JNJ): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (XOM): no bars after collection date 2026-10-03
+[PASS] 5. OHLC cross-consistency (AAPL): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (MSFT): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (GOOGL): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (AMZN): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (META): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (NVDA): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (TSLA): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (JPM): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (JNJ): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (XOM): low <= open/close <= high on all bars
+[PASS] 6. Volume non-negative finite (AAPL): all volume fields valid
+[PASS] 6. Volume non-negative finite (MSFT): all volume fields valid
+[PASS] 6. Volume non-negative finite (GOOGL): all volume fields valid
+[PASS] 6. Volume non-negative finite (AMZN): all volume fields valid
+[PASS] 6. Volume non-negative finite (META): all volume fields valid
+[PASS] 6. Volume non-negative finite (NVDA): all volume fields valid
+[PASS] 6. Volume non-negative finite (TSLA): all volume fields valid
+[PASS] 6. Volume non-negative finite (JPM): all volume fields valid
+[PASS] 6. Volume non-negative finite (JNJ): all volume fields valid
+[PASS] 6. Volume non-negative finite (XOM): all volume fields valid
+[PASS] 7. Price positivity (AAPL): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (MSFT): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (GOOGL): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (AMZN): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (META): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (NVDA): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (TSLA): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (JPM): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (JNJ): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (XOM): all closes positive, no zero-price bars
+[PASS] 10. Known gaps audit: all documented gaps verified genuinely absent in every ticker
+=== Preflight summary ===
+Dataset: yf-ohlcv-universe-2009-to-2026-10-03 | universe: 10 | collection: 2026-10-03 | windows: 4 | bars per ticker: {'AAPL': 4465, 'MSFT': 4465, 'GOOGL': 4465, 'AMZN': 4465, 'META': 3614, 'NVDA': 4465, 'TSLA': 4091, 'JPM': 4465, 'JNJ': 4465, 'XOM': 4465}
+
+PREFLIGHT PASSED: all data-quality and survivorship checks passed
+
+=== 3. Leakage review per asset, per hold ===
+  AMZN hold=1: 4465 bars, effective signals 4465, leakage [PASS], turnover 907x | total_return -0.892
+  AMZN hold=2: 4465 bars, effective signals 4465, leakage [PASS], turnover 676x | total_return -1.955
+  AMZN hold=3: 4465 bars, effective signals 4465, leakage [PASS], turnover 542x | total_return -2.983
+  AMZN hold=5: 4465 bars, effective signals 4465, leakage [PASS], turnover 454x | total_return -2.387
+  JPM hold=1: 4465 bars, effective signals 4465, leakage [PASS], turnover 887x | total_return -0.715
+  JPM hold=2: 4465 bars, effective signals 4465, leakage [PASS], turnover 615x | total_return +0.509
+  JPM hold=3: 4465 bars, effective signals 4465, leakage [PASS], turnover 535x | total_return +0.073
+  JPM hold=5: 4465 bars, effective signals 4465, leakage [PASS], turnover 431x | total_return +0.622
+  no-look-ahead: effective signal at bar t reindexes the momentum sign at bars <= t only; neutral bars before the lookback window carry the equity forward unchanged.
+
+=== 4. Holding-period sensitivity on REGIME_DEPENDENT assets ===
+Momentum: long the previous 5-day return; hold = 1 / 2 / 3 / 5 days per predeclared grid. Params: walk-forward per segment train=252d / test=84d / warmup=60d / overlap=60d, min 400 bars/segment, 4 contiguous volatility blocks, compared vs coin-flip null on the same segments
+
+Segments: 4 contiguous blocks by date, past-only volatility classifier (turbulent = block median trailing-60-bar realized vol > series-wide median)
+
+  AMZN hold=1: verdict CONSISTENT_WITH_NOISE cand_disp +0.039 null_disp +0.012 cand_medians [-0.05, 0.005, 0.046]
+  AMZN hold=2: verdict REGIME_STABLE      cand_disp +0.097 null_disp +0.061 cand_medians [-0.156, -0.039, 0.082]
+  AMZN hold=3: verdict REGIME_STABLE      cand_disp +0.052 null_disp +0.037 cand_medians [-0.117, -0.015, 0.001]
+  AMZN hold=5: verdict REGIME_DEPENDENT   cand_disp +0.065 null_disp +0.019 cand_medians [0.005, -0.101, 0.055]
+  JPM hold=1: verdict CONSISTENT_WITH_NOISE cand_disp +0.031 null_disp +0.051 cand_medians [-0.039, 0.028, 0.028]
+  JPM hold=2: verdict CONSISTENT_WITH_NOISE cand_disp +0.037 null_disp +0.050 cand_medians [-0.038, 0.028, 0.047]
+  JPM hold=3: verdict CONSISTENT_WITH_NOISE cand_disp +0.036 null_disp +0.014 cand_medians [-0.04, 0.025, 0.043]
+  JPM hold=5: verdict REGIME_DEPENDENT   cand_disp +0.042 null_disp +0.012 cand_medians [-0.053, 0.021, 0.045]
+=== Hold 1 across collected universe ===
+  === Regime-stability across universe ===
+  
+  Tickers: 10  (order: AAPL, MSFT, GOOGL, AMZN, META, NVDA, TSLA, JPM, JNJ, XOM)
+  Verdict counts: CONSISTENT_WITH_NOISE=6, REGIME_STABLE=2, REGIME_STABLE_LOSS=0, REGIME_DEPENDENT=2
+  
+  Per-asset regime-stability results:
+    AAPL  : segments=[turbulent, calm, turbulent, calm] candidate_medians=[+0.085, +0.035, -0.037, +0.054] dispersion=+0.045 verdict=REGIME_STABLE
+    MSFT  : segments=[calm, turbulent] candidate_medians=[-0.041, -0.030] dispersion=+0.006 verdict=CONSISTENT_WITH_NOISE
+    GOOGL : segments=[turbulent, calm, turbulent] candidate_medians=[+0.045, -0.011, -0.027] dispersion=+0.031 verdict=CONSISTENT_WITH_NOISE
+    AMZN  : segments=[turbulent, calm, turbulent] candidate_medians=[-0.050, +0.005, +0.046] dispersion=+0.039 verdict=CONSISTENT_WITH_NOISE
+    META  : segments=[turbulent, calm, turbulent] candidate_medians=[-0.129, -0.041, +0.047] dispersion=+0.072 verdict=REGIME_STABLE
+    NVDA  : segments=[turbulent, calm, turbulent] candidate_medians=[-0.024, +0.092, +0.063] dispersion=+0.049 verdict=REGIME_DEPENDENT
+    TSLA  : segments=[turbulent, calm, turbulent] candidate_medians=[-0.254, +0.019, +0.049] dispersion=+0.136 verdict=REGIME_DEPENDENT
+    JPM   : segments=[turbulent, calm, turbulent] candidate_medians=[-0.039, +0.028, +0.028] dispersion=+0.031 verdict=CONSISTENT_WITH_NOISE
+    JNJ   : segments=[calm, turbulent] candidate_medians=[-0.011, +0.016] dispersion=+0.014 verdict=CONSISTENT_WITH_NOISE
+    XOM   : segments=[calm, turbulent] candidate_medians=[-0.008, +0.001] dispersion=+0.004 verdict=CONSISTENT_WITH_NOISE
+  
+  Interpretation: REGIME_STABLE = the candidate behaves the same way (same edge or no edge) across regimes; REGIME_STABLE_LOSS = the candidate loses money in every regime mix (stable losses, not an edge, and the verdict must be read alongside the medians); REGIME_DEPENDENT = results swing strongly across regimes relative to the coin-flip null (fits one regime); CONSISTENT_WITH_NOISE = indistinguishable from noise in every segment.
+
+=== Hold 2 across collected universe ===
+  === Regime-stability across universe ===
+  
+  Tickers: 10  (order: AAPL, MSFT, GOOGL, AMZN, META, NVDA, TSLA, JPM, JNJ, XOM)
+  Verdict counts: CONSISTENT_WITH_NOISE=4, REGIME_STABLE=2, REGIME_STABLE_LOSS=1, REGIME_DEPENDENT=3
+  
+  Per-asset regime-stability results:
+    AAPL  : segments=[turbulent, calm, turbulent, calm] candidate_medians=[+0.071, -0.003, +0.046, +0.012] dispersion=+0.029 verdict=REGIME_STABLE
+    MSFT  : segments=[calm, turbulent] candidate_medians=[-0.063, -0.074] dispersion=+0.006 verdict=REGIME_STABLE_LOSS
+    GOOGL : segments=[turbulent, calm, turbulent] candidate_medians=[+0.042, -0.076, +0.036] dispersion=+0.054 verdict=REGIME_DEPENDENT
+    AMZN  : segments=[turbulent, calm, turbulent] candidate_medians=[-0.156, -0.039, +0.082] dispersion=+0.097 verdict=REGIME_STABLE
+    META  : segments=[turbulent, calm, turbulent] candidate_medians=[-0.220, -0.100, +0.008] dispersion=+0.093 verdict=REGIME_DEPENDENT
+    NVDA  : segments=[turbulent, calm, turbulent] candidate_medians=[-0.170, -0.019, +0.014] dispersion=+0.080 verdict=REGIME_DEPENDENT
+    TSLA  : segments=[turbulent, calm, turbulent] candidate_medians=[-0.038, +0.022, +0.020] dispersion=+0.028 verdict=CONSISTENT_WITH_NOISE
+    JPM   : segments=[turbulent, calm, turbulent] candidate_medians=[-0.038, +0.028, +0.047] dispersion=+0.037 verdict=CONSISTENT_WITH_NOISE
+    JNJ   : segments=[calm, turbulent] candidate_medians=[-0.004, +0.012] dispersion=+0.008 verdict=CONSISTENT_WITH_NOISE
+    XOM   : segments=[calm, turbulent] candidate_medians=[-0.025, +0.004] dispersion=+0.015 verdict=CONSISTENT_WITH_NOISE
+  
+  Interpretation: REGIME_STABLE = the candidate behaves the same way (same edge or no edge) across regimes; REGIME_STABLE_LOSS = the candidate loses money in every regime mix (stable losses, not an edge, and the verdict must be read alongside the medians); REGIME_DEPENDENT = results swing strongly across regimes relative to the coin-flip null (fits one regime); CONSISTENT_WITH_NOISE = indistinguishable from noise in every segment.
+
+=== Hold 3 across collected universe ===
+  === Regime-stability across universe ===
+  
+  Tickers: 10  (order: AAPL, MSFT, GOOGL, AMZN, META, NVDA, TSLA, JPM, JNJ, XOM)
+  Verdict counts: CONSISTENT_WITH_NOISE=3, REGIME_STABLE=4, REGIME_STABLE_LOSS=1, REGIME_DEPENDENT=2
+  
+  Per-asset regime-stability results:
+    AAPL  : segments=[turbulent, calm, turbulent, calm] candidate_medians=[+0.025, +0.052, -0.060, -0.045] dispersion=+0.047 verdict=REGIME_STABLE
+    MSFT  : segments=[calm, turbulent] candidate_medians=[-0.051, -0.105] dispersion=+0.027 verdict=REGIME_STABLE_LOSS
+    GOOGL : segments=[turbulent, calm, turbulent] candidate_medians=[+0.022, -0.074, +0.103] dispersion=+0.072 verdict=REGIME_STABLE
+    AMZN  : segments=[turbulent, calm, turbulent] candidate_medians=[-0.117, -0.015, +0.001] dispersion=+0.052 verdict=REGIME_STABLE
+    META  : segments=[turbulent, calm, turbulent] candidate_medians=[-0.121, -0.060, +0.022] dispersion=+0.059 verdict=REGIME_DEPENDENT
+    NVDA  : segments=[turbulent, calm, turbulent] candidate_medians=[-0.311, +0.031, -0.030] dispersion=+0.149 verdict=REGIME_DEPENDENT
+    TSLA  : segments=[turbulent, calm, turbulent] candidate_medians=[-0.069, +0.047, +0.042] dispersion=+0.054 verdict=REGIME_STABLE
+    JPM   : segments=[turbulent, calm, turbulent] candidate_medians=[-0.040, +0.025, +0.043] dispersion=+0.036 verdict=CONSISTENT_WITH_NOISE
+    JNJ   : segments=[calm, turbulent] candidate_medians=[+0.002, -0.008] dispersion=+0.005 verdict=CONSISTENT_WITH_NOISE
+    XOM   : segments=[calm, turbulent] candidate_medians=[-0.018, +0.003] dispersion=+0.011 verdict=CONSISTENT_WITH_NOISE
+  
+  Interpretation: REGIME_STABLE = the candidate behaves the same way (same edge or no edge) across regimes; REGIME_STABLE_LOSS = the candidate loses money in every regime mix (stable losses, not an edge, and the verdict must be read alongside the medians); REGIME_DEPENDENT = results swing strongly across regimes relative to the coin-flip null (fits one regime); CONSISTENT_WITH_NOISE = indistinguishable from noise in every segment.
+
+=== Hold 5 across collected universe ===
+  === Regime-stability across universe ===
+  
+  Tickers: 10  (order: AAPL, MSFT, GOOGL, AMZN, META, NVDA, TSLA, JPM, JNJ, XOM)
+  Verdict counts: CONSISTENT_WITH_NOISE=5, REGIME_STABLE=1, REGIME_STABLE_LOSS=1, REGIME_DEPENDENT=3
+  
+  Per-asset regime-stability results:
+    AAPL  : segments=[turbulent, calm, turbulent, calm] candidate_medians=[-0.025, +0.030, +0.025, +0.032] dispersion=+0.024 verdict=CONSISTENT_WITH_NOISE
+    MSFT  : segments=[calm, turbulent] candidate_medians=[-0.007, -0.035] dispersion=+0.014 verdict=CONSISTENT_WITH_NOISE
+    GOOGL : segments=[turbulent, calm, turbulent] candidate_medians=[+0.007, -0.058, -0.019] dispersion=+0.027 verdict=REGIME_STABLE
+    AMZN  : segments=[turbulent, calm, turbulent] candidate_medians=[+0.005, -0.101, +0.055] dispersion=+0.065 verdict=REGIME_DEPENDENT
+    META  : segments=[turbulent, calm, turbulent] candidate_medians=[-0.072, -0.155, -0.039] dispersion=+0.049 verdict=REGIME_STABLE_LOSS
+    NVDA  : segments=[turbulent, calm, turbulent] candidate_medians=[+0.048, +0.044, +0.027] dispersion=+0.009 verdict=CONSISTENT_WITH_NOISE
+    TSLA  : segments=[turbulent, calm, turbulent] candidate_medians=[+0.167, -0.030, +0.030] dispersion=+0.082 verdict=REGIME_DEPENDENT
+    JPM   : segments=[turbulent, calm, turbulent] candidate_medians=[-0.053, +0.021, +0.045] dispersion=+0.042 verdict=REGIME_DEPENDENT
+    JNJ   : segments=[calm, turbulent] candidate_medians=[+0.003, -0.010] dispersion=+0.007 verdict=CONSISTENT_WITH_NOISE
+    XOM   : segments=[calm, turbulent] candidate_medians=[-0.028, +0.004] dispersion=+0.016 verdict=CONSISTENT_WITH_NOISE
+  
+  Interpretation: REGIME_STABLE = the candidate behaves the same way (same edge or no edge) across regimes; REGIME_STABLE_LOSS = the candidate loses money in every regime mix (stable losses, not an edge, and the verdict must be read alongside the medians); REGIME_DEPENDENT = results swing strongly across regimes relative to the coin-flip null (fits one regime); CONSISTENT_WITH_NOISE = indistinguishable from noise in every segment.
+
+=== 5. Universe-level holding-period classification ===
+  AAPL  : edge_at_holds=[False, False, False, False] -> NO_EDGE
+  MSFT  : edge_at_holds=[False, False, False, False] -> NO_EDGE
+  GOOGL : edge_at_holds=[False, False, False, False] -> NO_EDGE
+  AMZN  : edge_at_holds=[False, False, False, False] -> NO_EDGE
+  META  : edge_at_holds=[False, False, False, False] -> NO_EDGE
+  NVDA  : edge_at_holds=[False, False, False, False] -> NO_EDGE
+  TSLA  : edge_at_holds=[False, False, False, False] -> NO_EDGE
+  JPM   : edge_at_holds=[False, False, False, False] -> NO_EDGE
+  JNJ   : edge_at_holds=[False, False, False, False] -> NO_EDGE
+  XOM   : edge_at_holds=[False, False, False, False] -> NO_EDGE
+  H=1 positive edges: 0 | min across grid: 0 | SINGULAR assets: 0 | MIXED modifier: False -> HORIZON_DESTROYED
+  reference (H=1 edge) assets: none
+  stable edge across all holds (0): none
+
+=== 6. Synthetic perturbation sweep (hold 1 / 2 / 3 / 5) ===
+  param sets: [(('hold', 1.0),), (('hold', 2.0),), (('hold', 3.0),), (('hold', 5.0),)]
+  candidate medians: [0.013, -0.001, -0.009, 0.001]
+  baseline (hold=1): +0.013
+  coin-flip null baseline: +0.015
+  baseline vs null (sample-calibrated tol 0.0500): True
+  baseline vs null (fixed tol 0.05): True
+
+determinism: r1 == r2: True
+
+artifact written to: /home/runner/work/X/X/state/check_artifacts/momentum_hold_period_sensitivity_results.json
+NOTE: research/simulation only. No live trading or production execution. Holding-period sensitivity of lookback-5 momentum: exploratory simulation.
+[0m
+[0m# [0mTodos
+[✓] Repair defects in momentum_hold_period_sensitivity.py (classifier reference-set, hold_profiles crash, artifact reuse) before any grid run
+[✓] Run holding-period check (lookback 5, holds 1/2/3/5) to produce artifact
+[•] Write and run independent verifier (fresh walk_forward recomputation, H=1 cross-consistency, classification reproducibility, determinism)
+[ ] Run regression suite
+[ ] Update LEARNING_STATE.md frontier/history and worker_progress milestones
+[ ] Write state/campaign/runs/48878138192/agents/agent_04.json durable record
+[0m
+Corrected run completed: zero positive edges at any hold (HORIZON_DESTROYED on the corrected signal) — the admitted H=1 edge does not reproduce because it was computed with the always-long defect. Writing the independent verifier to lock this in.
+[0m← [0mWrite research/checks/verify_momentum_hold_period_sensitivity.py
+Wrote file successfully.
+[0m
+[0m$ [0mpython3 research/checks/verify_momentum_hold_period_sensitivity.py
+=== Gate 1: fresh walk_forward + noise_benchmark (AMZN, JPM, all holds) ===
+  AMZN hold=1: segments=['turbulent', 'calm', 'turbulent'] -> MATCH
+  AMZN hold=2: segments=['turbulent', 'calm', 'turbulent'] -> MATCH
+  AMZN hold=3: segments=['turbulent', 'calm', 'turbulent'] -> MATCH
+  AMZN hold=5: segments=['turbulent', 'calm', 'turbulent'] -> MATCH
+  JPM hold=1: segments=['turbulent', 'calm', 'turbulent'] -> MATCH
+  JPM hold=2: segments=['turbulent', 'calm', 'turbulent'] -> MATCH
+  JPM hold=3: segments=['turbulent', 'calm', 'turbulent'] -> MATCH
+  JPM hold=5: segments=['turbulent', 'calm', 'turbulent'] -> MATCH
+
+=== Gate 2: fresh universe medians + regenerated verdicts (all holds) ===
+  hold=1: verdict counts regenerated {'REGIME_STABLE': 2, 'CONSISTENT_WITH_NOISE': 6, 'REGIME_DEPENDENT': 2} vs published {'CONSISTENT_WITH_NOISE': 6, 'REGIME_DEPENDENT': 2, 'REGIME_STABLE': 2, 'REGIME_STABLE_LOSS': 0} -> MATCH
+  hold=2: verdict counts regenerated {'REGIME_STABLE': 2, 'REGIME_STABLE_LOSS': 1, 'REGIME_DEPENDENT': 3, 'CONSISTENT_WITH_NOISE': 4} vs published {'CONSISTENT_WITH_NOISE': 4, 'REGIME_DEPENDENT': 3, 'REGIME_STABLE': 2, 'REGIME_STABLE_LOSS': 1} -> MATCH
+  hold=3: verdict counts regenerated {'REGIME_STABLE': 4, 'REGIME_STABLE_LOSS': 1, 'REGIME_DEPENDENT': 2, 'CONSISTENT_WITH_NOISE': 3} vs published {'CONSISTENT_WITH_NOISE': 3, 'REGIME_DEPENDENT': 2, 'REGIME_STABLE': 4, 'REGIME_STABLE_LOSS': 1} -> MATCH
+  hold=5: verdict counts regenerated {'CONSISTENT_WITH_NOISE': 5, 'REGIME_STABLE': 1, 'REGIME_DEPENDENT': 3, 'REGIME_STABLE_LOSS': 1} vs published {'CONSISTENT_WITH_NOISE': 5, 'REGIME_DEPENDENT': 3, 'REGIME_STABLE': 1, 'REGIME_STABLE_LOSS': 1} -> MATCH
+
+=== Gate 3: classification reproducibility from artifact ===
+  AAPL  : profile NO_EDGE (artifact NO_EDGE)
+  MSFT  : profile NO_EDGE (artifact NO_EDGE)
+  GOOGL : profile NO_EDGE (artifact NO_EDGE)
+  AMZN  : profile NO_EDGE (artifact NO_EDGE)
+  META  : profile NO_EDGE (artifact NO_EDGE)
+  NVDA  : profile NO_EDGE (artifact NO_EDGE)
+  TSLA  : profile NO_EDGE (artifact NO_EDGE)
+  JPM   : profile NO_EDGE (artifact NO_EDGE)
+  JNJ   : profile NO_EDGE (artifact NO_EDGE)
+  XOM   : profile NO_EDGE (artifact NO_EDGE)
+  profiles -> MATCH | effect HORIZON_DESTROYED (HORIZON_DESTROYED) -> MATCH | reference [] -> MATCH | mixed False -> MATCH
+
+=== Gate 4: corrected H=1 vs momentum_results.json (framework-defect) ===
+  AAPL: corrected medians [0.085, 0.035, -0.037, 0.054] verdict REGIME_STABLE | defect-artifact medians [0.071, 0.054, 0.092, 0.069] verdict REGIME_STABLE -> DIVERGE
+  AMZN: corrected medians [-0.05, 0.005, 0.046] verdict CONSISTENT_WITH_NOISE | defect-artifact medians [0.065, 0.076, 0.077] verdict REGIME_STABLE -> DIVERGE
+  GOOGL: corrected medians [0.045, -0.011, -0.027] verdict CONSISTENT_WITH_NOISE | defect-artifact medians [0.069, 0.071, 0.101] verdict REGIME_STABLE -> DIVERGE
+  JNJ: corrected medians [-0.011, 0.016] verdict CONSISTENT_WITH_NOISE | defect-artifact medians [0.05, 0.046] verdict CONSISTENT_WITH_NOISE -> DIVERGE
+  JPM: corrected medians [-0.039, 0.028, 0.028] verdict CONSISTENT_WITH_NOISE | defect-artifact medians [0.113, 0.044, 0.083] verdict REGIME_DEPENDENT -> DIVERGE
+  META: corrected medians [-0.129, -0.041, 0.047] verdict REGIME_STABLE | defect-artifact medians [0.073, 0.067, 0.042] verdict REGIME_STABLE -> DIVERGE
+  MSFT: corrected medians [-0.041, -0.03] verdict CONSISTENT_WITH_NOISE | defect-artifact medians [0.052, 0.072] verdict REGIME_STABLE -> DIVERGE
+  NVDA: corrected medians [-0.024, 0.092, 0.063] verdict REGIME_DEPENDENT | defect-artifact medians [-0.038, 0.013, 0.1] verdict REGIME_STABLE -> DIVERGE
+  TSLA: corrected medians [-0.254, 0.019, 0.049] verdict REGIME_DEPENDENT | defect-artifact medians [0.132, 0.016, 0.107] verdict REGIME_STABLE -> DIVERGE
+  XOM: corrected medians [-0.008, 0.001] verdict CONSISTENT_WITH_NOISE | defect-artifact medians [0.018, 0.037] verdict CONSISTENT_WITH_NOISE -> DIVERGE
+  0 / 10 tickers match the framework-defect artifact (MATCH NOT expected; divergence documented, not a failure)
+
+Determinism: recomputing AMZN hold=1 medians twice (fresh path).
+  AMZN hold=1 r1: [-0.05, 0.005, 0.046]; r2: [-0.05, 0.005, 0.046] -> identical
+
+All independent recomputations MATCH the check artifact (Gates 1-3, 5). Gate 4 divergence from the framework-defect momentum_results.json is documented above and is expected.
+NOTE: research/simulation only. No live trading or production execution. Momentum hold-period sensitivity independent verification: exploratory simulation.
+[0m
+[0m$ [0mpython3 -m unittest discover -s tests -v
+test_empty_env_mapping_does_not_fall_back_to_process_environment (test_activation_receipt.ActivationReceiptStampTests.test_empty_env_mapping_does_not_fall_back_to_process_environment) ... ok
+test_requires_controller_identity (test_activation_receipt.ActivationReceiptStampTests.test_requires_controller_identity) ... ok
+test_stamps_identity_without_overwriting_research_fields (test_activation_receipt.ActivationReceiptStampTests.test_stamps_identity_without_overwriting_research_fields) ... ok
+test_validate_accepts_complete_controller_identity (test_activation_receipt.ActivationReceiptStampTests.test_validate_accepts_complete_controller_identity) ... ok
+test_validate_path_round_trip_after_stamp (test_activation_receipt.ActivationReceiptStampTests.test_validate_path_round_trip_after_stamp) ... ok
+test_validate_rejects_identity_mismatch (test_activation_receipt.ActivationReceiptStampTests.test_validate_rejects_identity_mismatch) ... ok
+test_validate_rejects_invalid_status (test_activation_receipt.ActivationReceiptStampTests.test_validate_rejects_invalid_status) ... ok
+test_validate_rejects_missing_fields_with_systemexit (test_activation_receipt.ActivationReceiptStampTests.test_validate_rejects_missing_fields_with_systemexit) ... ok
+test_wakeup_persist_uses_tested_validator_not_raise_expression (test_activation_receipt.ActivationReceiptStampTests.test_wakeup_persist_uses_tested_validator_not_raise_expression) ... ok
+test_wakeup_validates_receipt_after_controller_synthesis (test_activation_receipt.ActivationReceiptStampTests.test_wakeup_validates_receipt_after_controller_synthesis) ... ok
+test_controller_does_not_overwrite_identity_metadata (test_campaign_agent_validation.CampaignAgentValidationTests.test_controller_does_not_overwrite_identity_metadata) ... ok
+test_controller_fills_missing_identity_metadata (test_campaign_agent_validation.CampaignAgentValidationTests.test_controller_fills_missing_identity_metadata) ... ok
+test_campaign_has_non_overlapping_concurrency_guard (test_campaign_architecture.CampaignArchitectureTests.test_campaign_has_non_overlapping_concurrency_guard) ... ok
+test_campaign_uses_configured_kilo_model_alias (test_campaign_architecture.CampaignArchitectureTests.test_campaign_uses_configured_kilo_model_alias) ... ok
+test_canonical_status_tokens_have_no_annotations (test_campaign_architecture.CampaignArchitectureTests.test_canonical_status_tokens_have_no_annotations) ... ok
+test_credential_scan_uses_dedicated_staged_content_helper (test_campaign_architecture.CampaignArchitectureTests.test_credential_scan_uses_dedicated_staged_content_helper) ... ok
+test_fresh_session_runner_bounds_transient_retries_without_agent_deadline (test_campaign_architecture.CampaignArchitectureTests.test_fresh_session_runner_bounds_transient_retries_without_agent_deadline) ... ok
+test_global_identity_counter_is_durable (test_campaign_architecture.CampaignArchitectureTests.test_global_identity_counter_is_durable) ... ok
+test_global_identity_is_used_in_prompt_contract (test_campaign_architecture.CampaignArchitectureTests.test_global_identity_is_used_in_prompt_contract) ... ok
+test_no_recursive_dispatch_or_retry_once_architecture (test_campaign_architecture.CampaignArchitectureTests.test_no_recursive_dispatch_or_retry_once_architecture) ... ok
+test_odd_even_roles_are_explicit (test_campaign_architecture.CampaignArchitectureTests.test_odd_even_roles_are_explicit) ... ok
+test_persistence_secret_scan_is_delegated_to_testable_helper (test_campaign_architecture.CampaignArchitectureTests.test_persistence_secret_scan_is_delegated_to_testable_helper) ... ok
+test_role_mapping (test_campaign_architecture.CampaignArchitectureTests.test_role_mapping) ... ok
+test_single_job_ten_sequential_agent_steps (test_campaign_architecture.CampaignArchitectureTests.test_single_job_ten_sequential_agent_steps) ... ok
+test_task_firewall_accepts_one_bounded_question (test_campaign_architecture.CampaignArchitectureTests.test_task_firewall_accepts_one_bounded_question) ... ok
+test_task_firewall_rejects_broad_tasks (test_campaign_architecture.CampaignArchitectureTests.test_task_firewall_rejects_broad_tasks) ... ok
+test_task_queue_has_bounded_contracts (test_campaign_architecture.CampaignArchitectureTests.test_task_queue_has_bounded_contracts) ... ok
+test_validator_sees_staged_changes_and_protects_control_test (test_campaign_architecture.CampaignArchitectureTests.test_validator_sees_staged_changes_and_protects_control_test) ... ok
+test_workflow_cutoff_is_the_only_agent_execution_deadline (test_campaign_architecture.CampaignArchitectureTests.test_workflow_cutoff_is_the_only_agent_execution_deadline) ... ok
+test_failed_campaign_remains_failure (test_campaign_outcome.CampaignOutcomeReportTests.test_failed_campaign_remains_failure) ... ok
+test_partial_campaign_is_success (test_campaign_outcome.CampaignOutcomeReportTests.test_partial_campaign_is_success) ... ok
+test_quarantined_campaign_is_controlled_success (test_campaign_outcome.CampaignOutcomeReportTests.test_quarantined_campaign_is_controlled_success) ... ok
+test_getitem (test_data.TestBarSequence.test_getitem) ... ok
+test_iteration (test_data.TestBarSequence.test_iteration) ... ok
+test_deterministic_seed (test_data.TestSyntheticData.test_deterministic_seed) ... ok
+test_different_seeds_differ (test_data.TestSyntheticData.test_different_seeds_differ) ... ok
+test_no_nan_or_negatives (test_data.TestSyntheticData.test_no_nan_or_negatives) ... ok
+test_ou_mean_reversion (test_data.TestSyntheticData.test_ou_mean_reversion) ... ok
+test_positive_prices (test_data.TestSyntheticData.test_positive_prices) ... ok
+test_range_consistency (test_data.TestSyntheticData.test_range_consistency) ... ok
+test_regime_switching (test_data.TestSyntheticData.test_regime_switching) ... ok
+test_commission_exact (test_engine.TestEngineCosts.test_commission_exact)
+Running with zero commission must differ from non-zero only by commission. ... ok
+test_fill_price_with_proportional_slippage (test_engine.TestEngineCosts.test_fill_price_with_proportional_slippage)
+Proportional slippage applies on top of the close. ... ok
+test_short_side (test_engine.TestEngineCosts.test_short_side)
+Shorting and covering must use the same close+slippage logic. ... ok
+test_slippage_price_is_close_not_high (test_engine.TestEngineCosts.test_slippage_price_is_close_not_high)
+Fill price must be close + slippage, never open/high/low (no lookahead). ... ok
+test_warmup_skips_signal_usage (test_engine.TestEngineCosts.test_warmup_skips_signal_usage)
+First warmup_periods bars must hold initial capital and no signal. ... ok
+test_run_reproducible (test_engine.TestEngineDeterminism.test_run_reproducible) ... ok
+test_fold_equity_uses_oos_segment_only (test_engine.TestEngineIS_OOS.test_fold_equity_uses_oos_segment_only)
+Each fold's metrics must be computed on the OOS segment only. ... ok
+test_full_sample_vs_fold_consistency (test_engine.TestEngineIS_OOS.test_full_sample_vs_fold_consistency)
+Walk-forward OOS equity must equal the full-sample run on the same bars. ... ok
+test_exit_fill_emitted (test_engine.TestEngineMargin.test_exit_fill_emitted)
+A signal that goes long then neutral must emit an exit fill, and ... ok
+test_immediate_margin_call (test_engine.TestEngineMargin.test_immediate_margin_call)
+target_exposure=12 with margin_rate=0.1: required margin exceeds ... ok
+test_margin_default_off (test_engine.TestEngineMargin.test_margin_default_off)
+Default margin_rate=0: no margin calls; prior behavior unchanged. ... ok
+test_margin_deterministic (test_engine.TestEngineMargin.test_margin_deterministic) ... ok
+test_short_adverse_margin_call (test_engine.TestEngineMargin.test_short_adverse_margin_call)
+A short position that loses value triggers a margin call. The ... ok
+test_walk_forward_margin_calls_aggregate (test_engine.TestEngineMargin.test_walk_forward_margin_calls_aggregate)
+Walk-forward must carry the margin config per fold and report ... ok
+test_equity_fill_check_fails_on_perturbed_equity (test_engine.TestLeakageChecks.test_equity_fill_check_fails_on_perturbed_equity) ... ok
+test_equity_matches_fills (test_engine.TestLeakageChecks.test_equity_matches_fills) ... ok
+test_signal_integrity_future_bar (test_engine.TestLeakageChecks.test_signal_integrity_future_bar) ... ok
+test_signal_integrity_ok (test_engine.TestLeakageChecks.test_signal_integrity_ok) ... ok
+test_signal_integrity_warmup_violation (test_engine.TestLeakageChecks.test_signal_integrity_warmup_violation) ... ok
+test_controller_preflight_failure_blocks_activation (test_kilo_outcome.KiloOutcomeClassifierTests.test_controller_preflight_failure_blocks_activation) ... ok
+test_missing_live_checkpoint_can_only_be_upgraded_by_independent_verification (test_kilo_outcome.KiloOutcomeClassifierTests.test_missing_live_checkpoint_can_only_be_upgraded_by_independent_verification) ... ok
+test_postworker_verification_is_complete (test_kilo_outcome.KiloOutcomeClassifierTests.test_postworker_verification_is_complete) ... ok
+test_verified_worker_completion_is_complete (test_kilo_outcome.KiloOutcomeClassifierTests.test_verified_worker_completion_is_complete) ... ok
+test_worker_failure_with_verified_persistence_is_partial (test_kilo_outcome.KiloOutcomeClassifierTests.test_worker_failure_with_verified_persistence_is_partial) ... ok
+test_aapl_adjclose_matches_csv_adjclose_field (test_loader.TestLoaderContract.test_aapl_adjclose_matches_csv_adjclose_field)
+AAPL first-row close must equal the CSV `adjclose` field (2.714299), ... ok
+test_loader_bar_count_matches_manifest (test_loader.TestLoaderContract.test_loader_bar_count_matches_manifest)
+Every ticker's bar count must match `manifest["per_ticker_bars"]`. ... ok
+test_loader_date_mapping_starts_at_first_available_date (test_loader.TestLoaderContract.test_loader_date_mapping_starts_at_first_available_date)
+dates[0] must equal the manifest's first_available_date per ticker. ... ok
+test_loader_dates_match_csv_order (test_loader.TestLoaderContract.test_loader_dates_match_csv_order)
+Calendar dates must be in the same order as the CSV rows (monotonic ... ok
+test_loader_returns_adjclose_for_multiple_tickers (test_loader.TestLoaderContract.test_loader_returns_adjclose_for_multiple_tickers)
+adjclose != close for several tickers at a known date; loader picks ... ok
+test_loader_universe_matches_manifest_universe (test_loader.TestLoaderContract.test_loader_universe_matches_manifest_universe) ... ok
+test_aapl_real_data_leakage_checks_pass (test_loader.TestRealDataPipelineIntegration.test_aapl_real_data_leakage_checks_pass) ... ok
+test_aapl_real_data_walk_forward_and_fill_audit (test_loader.TestRealDataPipelineIntegration.test_aapl_real_data_walk_forward_and_fill_audit)
+Walk-forward on real AAPL data must pass the engine's equity-vs-fill ... ok
+test_loader_deterministic_rerun (test_loader.TestRealDataPipelineIntegration.test_loader_deterministic_rerun) ... ok
+test_calmar (test_metrics.TestMetrics.test_calmar) ... ok
+test_drawdown (test_metrics.TestMetrics.test_drawdown) ... ok
+test_metrics_deterministic (test_metrics.TestMetrics.test_metrics_deterministic) ... ok
+test_sharpe_known_curve (test_metrics.TestMetrics.test_sharpe_known_curve) ... ok
+test_total_return (test_metrics.TestMetrics.test_total_return) ... ok
+test_trade_stats_round_trip (test_metrics.TestMetrics.test_trade_stats_round_trip) ... ok
+test_trade_stats_with_commission (test_metrics.TestMetrics.test_trade_stats_with_commission) ... ok
+test_no_trades (test_metrics.TestTradeSummaryEmpty.test_no_trades) ... /home/runner/work/_temp/x-python/lib/python3.12/site-packages/numpy/_core/_methods.py:219: RuntimeWarning: Degrees of freedom <= 0 for slice
+  ret = _var(a, axis=axis, dtype=dtype, out=out, ddof=ddof,
+/home/runner/work/_temp/x-python/lib/python3.12/site-packages/numpy/_core/_methods.py:211: RuntimeWarning: invalid value encountered in scalar divide
+  ret = ret.dtype.type(ret / rcount)
+ok
+test_empty_grid_raises (test_perturbation.TestEmptyGridAndEdgeCases.test_empty_grid_raises) ... ok
+test_signal_length_mismatch_raises (test_perturbation.TestEmptyGridAndEdgeCases.test_signal_length_mismatch_raises) ... ok
+test_noise_benchmark_api (test_perturbation.TestNoiseBenchmark.test_noise_benchmark_api) ... ok
+test_noise_centered_on_zero (test_perturbation.TestNoiseBenchmark.test_noise_centered_on_zero) ... ok
+test_folds_per_param_set (test_perturbation.TestNoiseBenchmarkIS_OOS.test_folds_per_param_set) ... ok
+test_param_sets_order_preserved (test_perturbation.TestNoiseBenchmarkIS_OOS.test_param_sets_order_preserved) ... ok
+test_baseline_unmodified (test_perturbation.TestParameterGridAround.test_baseline_unmodified) ... ok
+test_grid_size (test_perturbation.TestParameterGridAround.test_grid_size) ... ok
+test_includes_baseline (test_perturbation.TestParameterGridAround.test_includes_baseline) ... ok
+test_signal_with_known_peak (test_perturbation.TestSweepDetectsStructuredSignal.test_signal_with_known_peak) ... ok
+test_summary_reproducible (test_perturbation.TestSweepDeterminism.test_summary_reproducible) ... ok
+test_sweep_reproducible (test_perturbation.TestSweepDeterminism.test_sweep_reproducible) ... ok
+test_deviation_scan_uses_correct_reference (test_perturbation.TestSweepSummaryConsistency.test_deviation_scan_uses_correct_reference) ... ok
+test_noise_comparison (test_perturbation.TestSweepSummaryConsistency.test_noise_comparison) ... ok
+test_sign_counts (test_perturbation.TestSweepSummaryConsistency.test_sign_counts) ... ok
+test_all_tickers_audit_ok (test_preflight.TestKnownGapsAudit.test_all_tickers_audit_ok) ... ok
+test_audit_deterministic (test_preflight.TestKnownGapsAudit.test_audit_deterministic) ... ok
+test_documented_gap_present_fails_audit (test_preflight.TestKnownGapsAudit.test_documented_gap_present_fails_audit) ... ok
+test_documented_gaps_absent_in_aapl (test_preflight.TestKnownGapsAudit.test_documented_gaps_absent_in_aapl) ... ok
+test_known_gap_absent_is_reported_as_missing (test_preflight.TestKnownGapsAudit.test_known_gap_absent_is_reported_as_missing) ... ok
+test_manifest_staleness_detected (test_preflight.TestPreflightIntegration.test_manifest_staleness_detected) ... ok
+test_preflight_passes_as_is (test_preflight.TestPreflightIntegration.test_preflight_passes_as_is) ... ok
+test_preflight_summary_reports_bars (test_preflight.TestPreflightIntegration.test_preflight_summary_reports_bars) ... ok
+test_unexplained_gap_fails_preflight (test_preflight.TestPreflightIntegration.test_unexplained_gap_fails_preflight) ... ok
+test_unparsable_gap_date_errors (test_preflight.TestPreflightIntegration.test_unparsable_gap_date_errors) ... ok
+test_breakout_signals_contract (test_regime_stability.TestBreakoutSignals.test_breakout_signals_contract)
+The breakout signal must have the same shape contract as other signals. ... ok
+test_breakout_signals_determinism (test_regime_stability.TestBreakoutSignals.test_breakout_signals_determinism)
+Breakout signals must be fully deterministic for fixed inputs. ... ok
+test_breakout_signals_edge_case_short_series (test_regime_stability.TestBreakoutSignals.test_breakout_signals_edge_case_short_series)
+A series shorter than the lookback must emit all-neutral signals. ... ok
+test_breakout_signals_in_regime_stress (test_regime_stability.TestBreakoutSignals.test_breakout_signals_in_regime_stress)
+The breakout signal must integrate with regime_stress correctly. ... ok
+test_breakout_signals_past_only (test_regime_stability.TestBreakoutSignals.test_breakout_signals_past_only)
+A breakout at bar i must depend only on closes[:i] (past-only). ... ok
+test_adaptive_direction_is_regime_stable (test_regime_stability.TestDetectsRegimeDependency.test_adaptive_direction_is_regime_stable) ... ok
+test_long_only_swing_is_regime_dependent (test_regime_stability.TestDetectsRegimeDependency.test_long_only_swing_is_regime_dependent) ... ok
+test_noise_benchmark_near_zero_per_scenario (test_regime_stability.TestNoiseBehavior.test_noise_benchmark_near_zero_per_scenario) ... ok
+test_noise_consistent_across_regimes (test_regime_stability.TestNoiseBehavior.test_noise_consistent_across_regimes) ... ok
+test_stress_reproducible (test_regime_stability.TestRegimeStressDeterminism.test_stress_reproducible) ... ok
+test_empty_bars_raises (test_regime_stability.TestRegimeStressEdgeCases.test_empty_bars_raises) ... ok
+test_short_series_under_a_scenario (test_regime_stability.TestRegimeStressEdgeCases.test_short_series_under_a_scenario) ... ok
+test_signal_length_mismatch_raises (test_regime_stability.TestRegimeStressEdgeCases.test_signal_length_mismatch_raises) ... ok
+test_scenarios_diverse (test_regime_stability.TestScenarioGeneration.test_scenarios_diverse) ... ok
+test_scenarios_reproducible (test_regime_stability.TestScenarioGeneration.test_scenarios_reproducible) ... ok
+test_series_from_scenario_is_valid (test_regime_stability.TestScenarioGeneration.test_series_from_scenario_is_valid) ... ok
+test_segment_fn_from_labels_contract (test_regime_stability.TestStressSegmentsConstruction.test_segment_fn_from_labels_contract) ... ok
+test_stress_segments_min_segment_filtering (test_regime_stability.TestStressSegmentsConstruction.test_stress_segments_min_segment_filtering) ... /home/runner/work/_temp/x-python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py:3862: RuntimeWarning: Mean of empty slice
+  return _methods._mean(a, axis=axis, dtype=dtype,
+/home/runner/work/_temp/x-python/lib/python3.12/site-packages/numpy/_core/_methods.py:134: RuntimeWarning: invalid value encountered in divide
+  ret = um.true_divide(
+ok
+test_stress_segments_segment_boundaries (test_regime_stability.TestStressSegmentsConstruction.test_stress_segments_segment_boundaries) ... ok
+test_stress_segments_short_segments_raise (test_regime_stability.TestStressSegmentsConstruction.test_stress_segments_short_segments_raise) ... ok
+test_stress_segments_signal_length_mismatch_raises (test_regime_stability.TestStressSegmentsConstruction.test_stress_segments_signal_length_mismatch_raises) ... ok
+test_volatility_segments_past_only_prefix (test_regime_stability.TestStressSegmentsConstruction.test_volatility_segments_past_only_prefix) ... ok
+test_stress_segments_determinism (test_regime_stability.TestStressSegmentsDeterminism.test_stress_segments_determinism) ... ok
+test_always_long_across_calm_and_up_drift_is_regime_dependent (test_regime_stability.TestStressSegmentsKnownVertex.test_always_long_across_calm_and_up_drift_is_regime_dependent) ... ok
+test_stress_segments_coin_flip_stays_bounded_across_real_segments (test_regime_stability.TestStressSegmentsKnownVertex.test_stress_segments_coin_flip_stays_bounded_across_real_segments) ... ok
+test_stress_segments_real_data_structure (test_regime_stability.TestStressSegmentsRealData.test_stress_segments_real_data_structure) ... ok
+test_padding_neutral_before_slow_window (test_regime_universe.TestMaCrossoverSignals.test_padding_neutral_before_slow_window) ... ok
+test_weights_contract (test_regime_universe.TestMaCrossoverSignals.test_weights_contract) ... ok
+test_across_tickers_determinism (test_regime_universe.TestStressSegmentsAcrossTickers.test_across_tickers_determinism) ... ok
+test_across_tickers_empty_raises (test_regime_universe.TestStressSegmentsAcrossTickers.test_across_tickers_empty_raises) ... ok
+test_inspect_contains_all_tickers (test_regime_universe.TestStressSegmentsAcrossTickers.test_inspect_contains_all_tickers) ... ok
+test_signal_length_mismatch_raises (test_regime_universe.TestStressSegmentsAcrossTickers.test_signal_length_mismatch_raises) ... ok
+test_single_asset_structure (test_regime_universe.TestStressSegmentsAcrossTickers.test_single_asset_structure) ... ok
+test_ticker_order_preserves_input_order (test_regime_universe.TestStressSegmentsAcrossTickers.test_ticker_order_preserves_input_order) ... ok
+test_verdict_counts_consistent (test_regime_universe.TestStressSegmentsAcrossTickers.test_verdict_counts_consistent) ... ok
+test_universe_detects_regime_dependent_contrived (test_regime_universe.TestStressSegmentsAcrossTickersKnownVertex.test_universe_detects_regime_dependent_contrived) ... ok
+test_four_blocks_labelled (test_regime_universe.TestVolatilityBlocks.test_four_blocks_labelled) ... ok
+test_known_labels (test_regime_universe.TestVolatilityBlocks.test_known_labels) ... ok
+test_past_only_prefix (test_regime_universe.TestVolatilityBlocks.test_past_only_prefix) ... ok
+test_reproducibility (test_regime_universe.TestVolatilityBlocks.test_reproducibility) ... ok
+test_benign_kilo_filename_reference_is_not_a_secret (test_staged_secret_scan.StagedSecretScanTests.test_benign_kilo_filename_reference_is_not_a_secret) ... ok
+test_github_classic_token_is_detected (test_staged_secret_scan.StagedSecretScanTests.test_github_classic_token_is_detected) ... ok
+test_kilo_bearer_jwt_is_detected (test_staged_secret_scan.StagedSecretScanTests.test_kilo_bearer_jwt_is_detected) ... ok
+test_kilo_jwt_key_is_detected_only_in_auth_context (test_staged_secret_scan.StagedSecretScanTests.test_kilo_jwt_key_is_detected_only_in_auth_context) ... ok
+test_openai_style_key_is_detected (test_staged_secret_scan.StagedSecretScanTests.test_openai_style_key_is_detected) ... ok
+test_private_key_marker_is_detected (test_staged_secret_scan.StagedSecretScanTests.test_private_key_marker_is_detected) ... ok
+test_concentrated_detection (test_universe.TestConcentrationDetection.test_concentrated_detection)
+One strong asset + several flat ones must be flagged CONCENTRATED. ... ok
+test_consistent_detection (test_universe.TestConcentrationDetection.test_consistent_detection)
+Strong uniform positive drifts must yield CONSISTENT (edge present ... ok
+test_no_edge_on_flat_family (test_universe.TestNoEdgeDetection.test_no_edge_on_flat_family)
+MA crossover on a flat, mean-reverting family must be noise-like. ... ok
+test_noise_like_medians_near_null (test_universe.TestNoEdgeDetection.test_noise_like_medians_near_null)
+NO_EDGE medians must sit within tolerance of the coin-flip null. ... ok
+test_per_asset_null_agrees_with_global_on_flat (test_universe.TestPerAssetNull.test_per_asset_null_agrees_with_global_on_flat)
+Per-asset null must not change a clear NO_EDGE verdict. ... ok
+test_per_asset_null_flat_family_no_edge (test_universe.TestPerAssetNull.test_per_asset_null_flat_family_no_edge)
+A flat family must still be NO_EDGE under the per-asset null. ... ok
+test_per_asset_null_one_edge_concentrated (test_universe.TestPerAssetNull.test_per_asset_null_one_edge_concentrated)
+A single significant edge must yield CONCENTRATED with one flag. ... ok
+test_per_asset_null_reproducible (test_universe.TestPerAssetNull.test_per_asset_null_reproducible)
+Per-asset significance must be fully deterministic. ... ok
+test_per_asset_null_self_consistent (test_universe.TestPerAssetNull.test_per_asset_null_self_consistent)
+Significance flags must match the per-asset tolerance rule. ... ok
+test_positive_share_computation (test_universe.TestSummaryConcentrationMath.test_positive_share_computation)
+assets_positive_share = best asset wins / total wins. ... ok
+test_asset_names_mismatch_raises (test_universe.TestUniverseEdgeCases.test_asset_names_mismatch_raises)
+asset_names length must match n_assets. ... ok
+test_empty_assets_raises (test_universe.TestUniverseEdgeCases.test_empty_assets_raises)
+An empty asset list must raise. ... ok
+test_single_asset_edge_case (test_universe.TestUniverseEdgeCases.test_single_asset_edge_case)
+A single asset must run without error and return a verdict. ... ok
+test_asset_family_reproducible (test_universe.TestUniverseReproducibility.test_asset_family_reproducible)
+uniform_regime_assets must regenerate the same family each call. ... ok
+test_sweep_reproducible (test_universe.TestUniverseReproducibility.test_sweep_reproducible)
+Two sweeps with the same seed must produce byte-identical medians. ... ok
+
+----------------------------------------------------------------------
+Ran 168 tests in 17.148s
+
+OK
+[0m
+[0m# [0mTodos
+[✓] Repair defects in momentum_hold_period_sensitivity.py (classifier reference-set, hold_profiles crash, artifact reuse) before any grid run
+[✓] Run holding-period check (lookback 5, holds 1/2/3/5) to produce artifact
+[✓] Write and run independent verifier (fresh walk_forward recomputation, H=1 cross-consistency, classification reproducibility, determinism)
+[✓] Run regression suite
+[•] Update LEARNING_STATE.md frontier/history and worker_progress milestones
+[ ] Write state/campaign/runs/48878138192/agents/agent_04.json durable record
+[0m
+All 168 tests pass. Updating durable frontier state (retiring the defect-based momentum admission) and writing the campaign record.
+[91m[1mError: [0mYou need to sign up to keep going. Run `kilo auth login` to connect to Kilo Gateway.

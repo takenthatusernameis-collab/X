@@ -1,0 +1,265 @@
+--- Fresh Kilo session attempt 1 ---
+[0m
+> code · free-kilo
+[0m
+[0m→ [0mRead .
+Bounded cost-robustness check commissioned — inspecting the momentum evidence and cost framework first.
+[0m→ [0mRead state
+[0m→ [0mRead state/campaign/runs/48878138192
+[0m→ [0mRead state/LEARNING_STATE.md
+[0m→ [0mRead state/worker_progress.md
+[0m→ [0mRead research
+[0m→ [0mRead state/campaign/runs/48878138192/agents
+[0m→ [0mRead state/campaign/runs/48878138192/task_queue_initial.json
+[0m→ [0mRead research/backtest
+[0m→ [0mRead research/checks
+[0m→ [0mRead research/METHODOLOGY.md
+[0m→ [0mRead research/backtest/engine.py
+[0m→ [0mRead research/backtest/regime_stability.py
+[0m→ [0mRead research/checks/momentum.py
+[0m→ [0mRead research/checks/momentum_lookback_sweep.py
+[0m→ [0mRead research/backtest/perturbation.py
+[0m→ [0mRead research/backtest/real_data.py
+Contract is clear: predeclared cost grid on lookback 3/5/10 momentum, no tuning. Reviewing the existing momentum checks and cost model to reuse them exactly.
+[0m✱ [0mGrep "commission|slippage|BacktestConfig.*cost|realistic.*cost"[90m 100 matches[0m
+[0m→ [0mRead examples/ma_crossover_real_data.py[90m [offset=120, limit=85][0m
+[0m→ [0mRead research/checks/verify_momentum_lookback_sweep.py
+[0m→ [0mRead research/backtest/__init__.py
+[0m→ [0mRead state/check_artifacts
+[0m→ [0mRead research/data
+[0m→ [0mRead examples/ma_crossover.py[90m [offset=55, limit=30][0m
+[0m→ [0mRead research/data/manifest.json
+[0m→ [0mRead research/backtest/leakage.py
+[0m→ [0mRead research/backtest/metrics.py[90m [limit=60][0m
+[0m→ [0mRead state/check_artifacts/momentum_lookback_sweep_results.json[90m [limit=120][0m
+[0m
+[0m# [0mTodos
+[•] Predeclare cost grid and write cost-sensitivity check + verifier
+[ ] Run check (manifest, preflight, leakage, 3 lookbacks x cost grid x 10 assets) and capture artifact
+[ ] Run independent verifier and classify cost robustness
+[ ] Run regression suite
+[ ] Persist agent_02.json handoff record
+[0m
+[0m← [0mWrite research/checks/momentum_cost_sensitivity.py
+Wrote file successfully.
+[0m
+Predeclared design (fixed before any computation):
+
+- **Lookbacks**: 3 / 5 / 10 (contract). **Cost grid**: `zero` (framework default, reproduces the admitted baseline), `realistic` (repo's canonical: $2/trade + $0.003/share, 2¢ fixed + 5bps proportional slippage), `2x_realistic`, `4x_realistic` — scaling all cost parameters by the multiplier.
+- **Matched null**: `noise_benchmark` under the *same* cost config (seed 42); verdict per (asset, lookback, cost) from `stress_segments` with the `cfg` forwarded.
+- **Cell EDGE rule** (same as lookback sweep): `REGIME_STABLE` with all segment medians > 0.
+- **Overall classification**: comparing per-asset maximum cost multiplier at which EDGE persists at ≥2 lookbacks against the zero-cost baseline — `COST_ROBUST` / `COST_SENSITIVE` / `COST_FRAGILE` with exact counts. No tuning after seeing results.
+[0m← [0mWrite research/checks/verify_momentum_cost_sensitivity.py
+Wrote file successfully.
+[0m
+[0m✗ [0mpython3 -c "import ast; ast.parse(open('research/checks/momentum_cost_sensitivity.py').read()); ast.parse(open('research/checks/verify_momentum_cost_sensitivity.py').read()); print('syntax OK')" failed
+[91m[1mError: [0mThe user has specified a rule which prevents you from using this specific tool call. Here are some of the relevant rules {"permission":"bash","pattern":"python3 -c *","action":"deny","source":"project"}
+[0m
+[0m$ [0mpython3 research/checks/momentum_cost_sensitivity.py
+=== 1. Manifest integrity ===
+  AAPL: OK
+  MSFT: OK
+  GOOGL: OK
+  AMZN: OK
+  META: OK
+  NVDA: OK
+  TSLA: OK
+  JPM: OK
+  JNJ: OK
+  XOM: OK
+  dataset: yf-ohlcv-universe-2009-to-2026-10-03 | collection: 2026-10-03 | universe: 10
+
+=== 2. Data preflight (research/data/preflight.py) ===
+[PASS] 1. Existence and integrity: all 10 files present; checksums match
+[PASS] 8. Survivorship: universe fixed to 10 members per manifest; no delisted or newly added members in dataset
+[PASS] 2. Completeness (AAPL): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (MSFT): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (GOOGL): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (AMZN): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (META): 3614 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (NVDA): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (TSLA): 4091 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (JPM): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (JNJ): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (XOM): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 3. Ordering (AAPL): dates strictly non-decreasing
+[PASS] 3. Ordering (MSFT): dates strictly non-decreasing
+[PASS] 3. Ordering (GOOGL): dates strictly non-decreasing
+[PASS] 3. Ordering (AMZN): dates strictly non-decreasing
+[PASS] 3. Ordering (META): dates strictly non-decreasing
+[PASS] 3. Ordering (NVDA): dates strictly non-decreasing
+[PASS] 3. Ordering (TSLA): dates strictly non-decreasing
+[PASS] 3. Ordering (JPM): dates strictly non-decreasing
+[PASS] 3. Ordering (JNJ): dates strictly non-decreasing
+[PASS] 3. Ordering (XOM): dates strictly non-decreasing
+[PASS] 4. No future dates (AAPL): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (MSFT): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (GOOGL): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (AMZN): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (META): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (NVDA): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (TSLA): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (JPM): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (JNJ): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (XOM): no bars after collection date 2026-10-03
+[PASS] 5. OHLC cross-consistency (AAPL): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (MSFT): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (GOOGL): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (AMZN): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (META): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (NVDA): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (TSLA): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (JPM): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (JNJ): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (XOM): low <= open/close <= high on all bars
+[PASS] 6. Volume non-negative finite (AAPL): all volume fields valid
+[PASS] 6. Volume non-negative finite (MSFT): all volume fields valid
+[PASS] 6. Volume non-negative finite (GOOGL): all volume fields valid
+[PASS] 6. Volume non-negative finite (AMZN): all volume fields valid
+[PASS] 6. Volume non-negative finite (META): all volume fields valid
+[PASS] 6. Volume non-negative finite (NVDA): all volume fields valid
+[PASS] 6. Volume non-negative finite (TSLA): all volume fields valid
+[PASS] 6. Volume non-negative finite (JPM): all volume fields valid
+[PASS] 6. Volume non-negative finite (JNJ): all volume fields valid
+[PASS] 6. Volume non-negative finite (XOM): all volume fields valid
+[PASS] 7. Price positivity (AAPL): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (MSFT): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (GOOGL): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (AMZN): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (META): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (NVDA): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (TSLA): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (JPM): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (JNJ): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (XOM): all closes positive, no zero-price bars
+[PASS] 10. Known gaps audit: all documented gaps verified genuinely absent in every ticker
+=== Preflight summary ===
+Dataset: yf-ohlcv-universe-2009-to-2026-10-03 | universe: 10 | collection: 2026-10-03 | windows: 4 | bars per ticker: {'AAPL': 4465, 'MSFT': 4465, 'GOOGL': 4465, 'AMZN': 4465, 'META': 3614, 'NVDA': 4465, 'TSLA': 4091, 'JPM': 4465, 'JNJ': 4465, 'XOM': 4465}
+
+PREFLIGHT PASSED: all data-quality and survivorship checks passed
+
+=== 3. Leakage review per asset (lookback=5 reference, realistic costs) ===
+  AMZN: 4465 bars, momentum signals 4465, leakage [PASS], total_return +5.518
+  JPM: 4465 bars, momentum signals 4465, leakage [PASS], total_return +3.904
+  no-look-ahead: momentum sign at bar t uses closes[:t] only; neutral bars before the lookback window carry the equity forward.
+
+=== 4. Momentum cost-sensitivity sweep (lookbacks 3/5/10 x cost grid) ===
+  Params: walk-forward per segment train=252d / test=84d / warmup=60d / overlap=60d, min 400 bars/segment, 4 contiguous volatility blocks, each cell vs a matched coin-flip null under the SAME cost config
+
+  Cost grid (predeclared): zero x0, realistic x1, 2x_realistic x2, 4x_realistic x4
+  [zero] done
+  [realistic] done
+  [2x_realistic] done
+  [4x_realistic] done
+
+cross-consistency (zero cost vs momentum_lookback_sweep_results.json): MATCH
+
+  Universe classification counts: {'COST_ROBUST': 6, 'COST_SENSITIVE': 0, 'COST_FRAGILE': 0, 'NEVER_ROBUST': 4}
+  Per-asset classification:
+    AAPL   edges_by_cost={'zero': 2, 'realistic': 3, '2x_realistic': 3, '4x_realistic': 3} robust_levels=['zero', 'realistic', '2x_realistic', '4x_realistic'] survival=4.0 -> COST_ROBUST
+    MSFT   edges_by_cost={'zero': 3, 'realistic': 2, '2x_realistic': 2, '4x_realistic': 3} robust_levels=['zero', 'realistic', '2x_realistic', '4x_realistic'] survival=4.0 -> COST_ROBUST
+    GOOGL  edges_by_cost={'zero': 3, 'realistic': 3, '2x_realistic': 3, '4x_realistic': 3} robust_levels=['zero', 'realistic', '2x_realistic', '4x_realistic'] survival=4.0 -> COST_ROBUST
+    AMZN   edges_by_cost={'zero': 3, 'realistic': 3, '2x_realistic': 3, '4x_realistic': 3} robust_levels=['zero', 'realistic', '2x_realistic', '4x_realistic'] survival=4.0 -> COST_ROBUST
+    META   edges_by_cost={'zero': 3, 'realistic': 3, '2x_realistic': 3, '4x_realistic': 3} robust_levels=['zero', 'realistic', '2x_realistic', '4x_realistic'] survival=4.0 -> COST_ROBUST
+    NVDA   edges_by_cost={'zero': 0, 'realistic': 0, '2x_realistic': 0, '4x_realistic': 0} robust_levels=[] survival=None -> NEVER_ROBUST
+    TSLA   edges_by_cost={'zero': 3, 'realistic': 3, '2x_realistic': 3, '4x_realistic': 3} robust_levels=['zero', 'realistic', '2x_realistic', '4x_realistic'] survival=4.0 -> COST_ROBUST
+    JPM    edges_by_cost={'zero': 0, 'realistic': 1, '2x_realistic': 1, '4x_realistic': 3} robust_levels=['4x_realistic'] survival=None -> NEVER_ROBUST
+    JNJ    edges_by_cost={'zero': 0, 'realistic': 0, '2x_realistic': 0, '4x_realistic': 0} robust_levels=[] survival=None -> NEVER_ROBUST
+    XOM    edges_by_cost={'zero': 0, 'realistic': 0, '2x_realistic': 0, '4x_realistic': 0} robust_levels=[] survival=None -> NEVER_ROBUST
+
+determinism (AMZN/JPM, realistic): r1 == r2: True
+artifact written to: /home/runner/work/X/X/state/check_artifacts/momentum_cost_sensitivity_results.json
+NOTE: research/simulation only. No live trading or production execution. Momentum cost-sensitivity sweep: exploratory simulation.
+[0m
+[0m# [0mTodos
+[✓] Predeclare cost grid and write cost-sensitivity check + verifier
+[✓] Run check (manifest, preflight, leakage, 3 lookbacks x cost grid x 10 assets) and capture artifact
+[•] Run independent verifier and classify cost robustness
+[ ] Run regression suite
+[ ] Persist agent_02.json handoff record
+[0m
+[0m$ [0mpython3 research/checks/verify_momentum_cost_sensitivity.py
+=== Gate 1: fresh walk_forward + noise_benchmark (AMZN, JPM, all lookbacks x all costs) ===
+  AMZN: cost=zero           lookback 3 -> MATCH
+  AMZN: cost=zero           lookback 5 -> MATCH
+  AMZN: cost=zero           lookback 10 -> MATCH
+  AMZN: cost=realistic      lookback 3 -> MATCH
+  AMZN: cost=realistic      lookback 5 -> MATCH
+  AMZN: cost=realistic      lookback 10 -> MATCH
+  AMZN: cost=2x_realistic   lookback 3 -> MATCH
+  AMZN: cost=2x_realistic   lookback 5 -> MATCH
+  AMZN: cost=2x_realistic   lookback 10 -> MATCH
+  AMZN: cost=4x_realistic   lookback 3 -> MATCH
+  AMZN: cost=4x_realistic   lookback 5 -> MATCH
+  AMZN: cost=4x_realistic   lookback 10 -> MATCH
+  JPM: cost=zero           lookback 3 -> MATCH
+  JPM: cost=zero           lookback 5 -> MATCH
+  JPM: cost=zero           lookback 10 -> MATCH
+  JPM: cost=realistic      lookback 3 -> MATCH
+  JPM: cost=realistic      lookback 5 -> MATCH
+  JPM: cost=realistic      lookback 10 -> MATCH
+  JPM: cost=2x_realistic   lookback 3 -> MATCH
+  JPM: cost=2x_realistic   lookback 5 -> MATCH
+  JPM: cost=2x_realistic   lookback 10 -> MATCH
+  JPM: cost=4x_realistic   lookback 3 -> MATCH
+  JPM: cost=4x_realistic   lookback 5 -> MATCH
+  JPM: cost=4x_realistic   lookback 10 -> MATCH
+
+=== Gate 2: zero-cost cross-consistency vs momentum_lookback_sweep_results.json ===
+  all 10 tickers x 3 lookbacks cross-checked at zero cost -> MATCH
+
+=== Gate 3: cost-robustness classification reproducibility ===
+  AAPL: edges_by_cost={'zero': 2, 'realistic': 3, '2x_realistic': 3, '4x_realistic': 3} robust_levels=['zero', 'realistic', '2x_realistic', '4x_realistic'] survival=4.0 -> COST_ROBUST vs published COST_ROBUST -> MATCH
+  MSFT: edges_by_cost={'zero': 3, 'realistic': 2, '2x_realistic': 2, '4x_realistic': 3} robust_levels=['zero', 'realistic', '2x_realistic', '4x_realistic'] survival=4.0 -> COST_ROBUST vs published COST_ROBUST -> MATCH
+  GOOGL: edges_by_cost={'zero': 3, 'realistic': 3, '2x_realistic': 3, '4x_realistic': 3} robust_levels=['zero', 'realistic', '2x_realistic', '4x_realistic'] survival=4.0 -> COST_ROBUST vs published COST_ROBUST -> MATCH
+  AMZN: edges_by_cost={'zero': 3, 'realistic': 3, '2x_realistic': 3, '4x_realistic': 3} robust_levels=['zero', 'realistic', '2x_realistic', '4x_realistic'] survival=4.0 -> COST_ROBUST vs published COST_ROBUST -> MATCH
+  META: edges_by_cost={'zero': 3, 'realistic': 3, '2x_realistic': 3, '4x_realistic': 3} robust_levels=['zero', 'realistic', '2x_realistic', '4x_realistic'] survival=4.0 -> COST_ROBUST vs published COST_ROBUST -> MATCH
+  NVDA: edges_by_cost={'zero': 0, 'realistic': 0, '2x_realistic': 0, '4x_realistic': 0} robust_levels=[] survival=None -> NEVER_ROBUST vs published NEVER_ROBUST -> MATCH
+  TSLA: edges_by_cost={'zero': 3, 'realistic': 3, '2x_realistic': 3, '4x_realistic': 3} robust_levels=['zero', 'realistic', '2x_realistic', '4x_realistic'] survival=4.0 -> COST_ROBUST vs published COST_ROBUST -> MATCH
+  JPM: edges_by_cost={'zero': 0, 'realistic': 1, '2x_realistic': 1, '4x_realistic': 3} robust_levels=['4x_realistic'] survival=None -> NEVER_ROBUST vs published NEVER_ROBUST -> MATCH
+  JNJ: edges_by_cost={'zero': 0, 'realistic': 0, '2x_realistic': 0, '4x_realistic': 0} robust_levels=[] survival=None -> NEVER_ROBUST vs published NEVER_ROBUST -> MATCH
+  XOM: edges_by_cost={'zero': 0, 'realistic': 0, '2x_realistic': 0, '4x_realistic': 0} robust_levels=[] survival=None -> NEVER_ROBUST vs published NEVER_ROBUST -> MATCH
+  all 10 assets reproduce the published classification
+
+Determinism: recomputing AMZN lookback=5 medians twice (realistic costs).
+  AMZN lookback 5 r1: [0.065, 0.076, 0.077]; r2: [0.065, 0.076, 0.077] -> identical
+
+All independent recomputations MATCH the check artifact, the zero-cost column cross-checks against momentum_lookback_sweep_results.json, and the cost-robustness classification reproduces.
+NOTE: research/simulation only. No live trading or production execution. Momentum cost-sensitivity independent verification on AMZN/JPM: exploratory simulation.
+[0m
+[0m→ [0mRead state/check_artifacts/momentum_cost_sensitivity_results.json[90m [offset=1, limit=200][0m
+[0m
+[0m$ [0mpython3 -m unittest discover -s tests
+................................................................................./home/runner/work/_temp/x-python/lib/python3.12/site-packages/numpy/_core/_methods.py:219: RuntimeWarning: Degrees of freedom <= 0 for slice
+  ret = _var(a, axis=axis, dtype=dtype, out=out, ddof=ddof,
+/home/runner/work/_temp/x-python/lib/python3.12/site-packages/numpy/_core/_methods.py:211: RuntimeWarning: invalid value encountered in scalar divide
+  ret = ret.dtype.type(ret / rcount)
+.........................................../home/runner/work/_temp/x-python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py:3862: RuntimeWarning: Mean of empty slice
+  return _methods._mean(a, axis=axis, dtype=dtype,
+/home/runner/work/_temp/x-python/lib/python3.12/site-packages/numpy/_core/_methods.py:134: RuntimeWarning: invalid value encountered in divide
+  ret = um.true_divide(
+............................................
+----------------------------------------------------------------------
+Ran 168 tests in 17.060s
+
+OK
+[0m
+[0m# [0mTodos
+[✓] Predeclare cost grid and write cost-sensitivity check + verifier
+[✓] Run check (manifest, preflight, leakage, 3 lookbacks x cost grid x 10 assets) and capture artifact
+[✓] Run independent verifier and classify cost robustness
+[✓] Run regression suite
+[•] Persist agent_02.json handoff record
+[0m
+[0m← [0mWrite state/campaign/runs/48878138192/agents/agent_02.json
+Wrote file successfully.
+[0m
+[0m# [0mTodos
+[✓] Predeclare cost grid and write cost-sensitivity check + verifier
+[✓] Run check (manifest, preflight, leakage, 3 lookbacks x cost grid x 10 assets) and capture artifact
+[✓] Run independent verifier and classify cost robustness
+[✓] Run regression suite
+[✓] Persist agent_02.json handoff record
+[0m
+**CHANGED:** `research/checks/momentum_cost_sensitivity.py`, `research/checks/verify_momentum_cost_sensitivity.py`, `state/check_artifacts/momentum_cost_sensitivity_results.json`, `state/campaign/runs/48878138192/agents/agent_02.json`.
+

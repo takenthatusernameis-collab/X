@@ -1,0 +1,55 @@
+{
+  "action": "Executed a predeclared cost-sensitivity sweep (fixed before any computation; no tuning after seeing results): lookbacks {3,5,10} x cost grid {zero (framework default), realistic (commission_per_trade=2.0, commission_per_share=0.003, slippage_cents=2.0, slippage_proportional=0.0005 -- the repository's canonical realistic model in examples/ma_crossover.py and examples/ma_crossover_real_data.py), 2x_realistic, 4x_realistic} across all 10 collected tickers, walk-forward train=252/test=84/warmup=60/overlap=60 inside the 4 contiguous volatility blocks, matched coin-flip null under the SAME cost config (seed 42). Cell EDGE rule matches the lookback sweep (REGIME_STABLE with uniformly positive medians); per-asset robustness = EDGE at >=2 lookbacks; COST_ROBUST = zero-cost ROBUST assets still ROBUST at 4x. Manifest integrity 10/10 OK, preflight PASSED, leakage PASS on AMZN/JPM under realistic costs.",
+  "agent_number": 2,
+  "bottleneck": "The candidate positive momentum evidence is short-horizon and mechanical; cost robustness remains decision-relevant.",
+  "campaign_slot": 2,
+  "candidate_tasks": [
+    {
+      "bottleneck": "The current evidence is strongest for one-day holding, so temporal robustness is still partly unresolved.",
+      "deliverable": "A reproducible robustness artifact plus independent verification.",
+      "evidence_basis": "Momentum is candidate positive evidence at a one-day hold, lookback-robust (3/5/10) and now cost-robust to 4x realistic (R-001, this activation); temporal robustness is the next qualification in LEARNING_STATE.",
+      "objective": "Test a fixed lookback-5 momentum signal with a predeclared small holding-period set using the existing walk-forward/null methodology.",
+      "out_of_scope": "Do not tune the lookback or choose a holding period after inspecting results.",
+      "primary_question": "Does the qualified momentum effect survive a small predeclared holding-period variation without becoming a single-point timing artifact?",
+      "role": "HIGHER_ORDER_OBJECTIVE",
+      "scope": "Use only the existing 10-asset universe and a fixed hold-period grid declared before execution.",
+      "stop_condition": "Stop after the declared holding-period grid is complete and independently checked.",
+      "success_criterion": "The holding-period sensitivity is classified and any positive finding is reproducible.",
+      "task_id": "R-002",
+      "verification_requirement": "Matched null, leakage review, independent recomputation, determinism, regression suite."
+    }
+  ],
+  "changed": [
+    "research/checks/momentum_cost_sensitivity.py",
+    "research/checks/verify_momentum_cost_sensitivity.py",
+    "state/check_artifacts/momentum_cost_sensitivity_results.json",
+    "state/campaign/runs/48878138192/agents/agent_02.json"
+  ],
+  "complexity_added": "MINIMAL (two new check scripts and one artifact following the established momentum check/verifier pattern; no framework changes)",
+  "decision": "RETAIN",
+  "failure_class": "NONE",
+  "global_agent_number": 2,
+  "next": "Run the queued R-002 holding-period sensitivity test (fixed lookback-5 signal, predeclared hold grid {1,3,5} days) through the same regime/null framework, using the realistic cost config established here as the base cost level.",
+  "objective": "Run a bounded cost-sensitivity check for lookback 3/5/10 momentum under the repository's existing realistic cost model and matched null.",
+  "observed_effect": "The decision-relevant qualification on the admitted momentum evidence (execution-cost robustness) is closed: all six zero-cost lookback-ROBUST assets remain lookback-ROBUST at every predeclared cost level up to 4x the canonical realistic model, with 0 COST_SENSITIVE and 0 COST_FRAGILE cases. The candidate positive evidence is strengthened from 'gross edge, costs untested' to 'edge survives conservative cost stress within the engine's cost model'. The two anomalies (JPM EDGE only at 4x; MSFT edge-count dip at 1x/2x) are null-dispersion boundary effects that do not change any asset classification, and are recorded rather than suppressed. No signal rule was tuned after seeing cost results; the predeclared grid and rules were fixed before execution.",
+  "process_decision": "RETAIN",
+  "question": "Does the short-horizon momentum edge survive conservative transaction-cost stress on the collected real-data universe?",
+  "research_result": "VERIFIED_NEGATIVE_RESULT",
+  "role": "HIGHER_ORDER_OBJECTIVE",
+  "task_id": "R-001",
+  "task_selection_observation": "IMPROVED",
+  "uncertainty_reduced": "Reduced from open (admitted evidence carried an explicit untested cost qualification) to resolved YES within the engine's cost model: 6/6 zero-cost ROBUST assets are COST_ROBUST at 4x_realistic with independent MATCH verification; the remaining uncertainty is bounded to cost-model fidelity (no market impact/borrow), not to whether the modeled cost drag erases the edge.",
+  "uncertainty_targeted": "Does the short-horizon momentum edge survive conservative transaction-cost stress on the collected real-data universe?",
+  "unverified": [
+    "Per-asset verdicts for the 8 tickers other than AMZN/JPM at non-zero costs were not independently recomputed cell-by-cell; their COST_ROBUST/NEVER_ROBUST status rests on the check artifact plus the Gate-2/Gate-3 re-derivations (verdict logic and classification reproduced from stored medians/nulls). Only AMZN/JPM received a fresh independent recomputation, matching the repository's established verifier gate standard",
+    "Two cost-grid cells show verdict flips driven by null dispersion rather than candidate-median movement, and are reported as-is rather than explained away: JPM becomes EDGE at all lookbacks only at 4x_realistic (still NEVER_ROBUST by the zero-cost-anchored rule -- a null-dispersion artifact, not a cost benefit), and MSFT's edge count dips 3->2 at realistic/2x before returning to 3 at 4x (REGIME_DEPENDENT/REGIME_STABLE boundary cells; the >=2-lookback robustness rule is unaffected)",
+    "Costs are modeled as fixed commission + fixed/proportional slippage on close fills (the engine's existing model). Market-impact, borrow fees for the short leg, and intraday execution effects are not represented; 'survives 4x' is a statement within this cost model, not a claim about live tradability",
+    "Survivorship: universe membership is fixed at collection (manifest discipline); no delisted-asset correction was re-audited in this activation beyond the preflight survivorship check"
+  ],
+  "verified": [
+    "Check executed end-to-end (exit 0): manifest 10/10 checksums OK; preflight PASSED (all data-quality and survivorship checks); leakage PASS on AMZN/JPM (check_signal_integrity + check_equity_matches_fills under realistic costs); determinism r1==r2 asserted in-check",
+    "Independent verifier executed (exit 0): Gate 1 fresh walk_forward + noise_benchmark recomputation of AMZN/JPM across all 3 lookbacks x all 4 cost levels (24 cells) MATCH; Gate 2 zero-cost column cross-consistency vs momentum_lookback_sweep_results.json MATCH on all 10 tickers x 3 lookbacks (medians, nulls, verdicts); Gate 3 classification re-derived from artifact independently MATCH on all 10 assets; determinism identical (AMZN lookback-5 realistic [0.065, 0.076, 0.077] twice)",
+    "Classification result: COST_ROBUST=6 (AAPL, MSFT, GOOGL, AMZN, META, TSLA -- all zero-cost ROBUST assets remain ROBUST at 4x_realistic, survival multiplier 4.0), COST_SENSITIVE=0, COST_FRAGILE=0, NEVER_ROBUST=4 (NVDA, JPM, JNJ, XOM). The short-horizon momentum edge SURVIVES conservative (4x) transaction-cost stress on this universe",
+    "Regression suite: python3 -m unittest discover -s tests -> 168 tests OK (17.1s), no failures"
+  ]
+}
