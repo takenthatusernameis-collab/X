@@ -1,0 +1,80 @@
+{
+  "action": "Executed the single predeclared sizing rule (lookback-5 momentum direction, weight = direction x min(1.0, 0.15/rv60) with rv60 strictly past (closes[:i]), 0.15 = canonical vol_calm boundary, cap 1.0 = no leverage) on the 10-asset collected universe through the existing stress_segments walk-forward regime-stability gate (train=252d/test=84d/warmup=60d/overlap=60d, 4 volatility blocks) at 1x repository realistic cost with a matched coin-flip null, plus manifest/preflight/leakage/no-leverage gates and determinism; baseline anchor = ungated lookback-5 EDGE at 1x cost from momentum_cost_sensitivity_results.json (R-001). Then independently verified via a fresh walk_forward + noise_benchmark path (no stress_segments / vol_sized_momentum_signals call), a past-only perturbation probe, a no-leverage audit, verdict/baseline regeneration, and determinism. New framework function vol_sized_momentum_signals uses the framework's strictly-past trailing-log-return vol convention.",
+  "agent_number": 10,
+  "bottleneck": "A research candidate should not depend on uncontrolled sizing assumptions.",
+  "campaign_slot": 10,
+  "candidate_tasks": [
+    {
+      "bottleneck": "The existing null uses unit weights, so sized-candidate dispersion comparisons mix sizing and signal effects.",
+      "deliverable": "A bounded magnitude-matched-null robustness result and independent verification.",
+      "evidence_basis": "Agent 10 Gate 4/verdicts used the unit-weight existing null; sizing shrinks candidate dispersion mechanically.",
+      "objective": "Test a magnitude-matched coin-flip null for volatility-sized momentum (random directions with the candidate's per-bar |weight| preserved) to separate sizing-magnitude dispersion from signal evidence.",
+      "out_of_scope": "Do not retune the sizing rule or compare multiple sizing variants.",
+      "primary_question": "Does the sized momentum verdict change when the null preserves candidate magnitudes?",
+      "question": "Does the sized momentum edge survive a null that holds the volatility-normalized magnitudes fixed and randomizes only direction?",
+      "role": "HIGHER_ORDER_OBJECTIVE",
+      "scope": "One sized signal (lookback 5, target 0.15, window 60, cap 1.0), existing 10-asset universe, existing engine, 1x cost.",
+      "stop_condition": "Stop after the magnitude-matched null is tested and independently checked.",
+      "success_criterion": "The result distinguishes signal evidence from sizing-magnitude artifacts in the null comparison.",
+      "task_id": "R-006",
+      "tests_preceding_process": true,
+      "verification_requirement": "Leakage, cost assumptions, matched-magnitude null, independent recomputation, determinism."
+    },
+    {
+      "bottleneck": "A shared helper silently emits a full-size gated signal on a degenerate warmup bar.",
+      "deliverable": "A bounded repair (or confirmed no-op) with independent verification of the R-003 verdict stability.",
+      "evidence_basis": "Agent 10 sizing draft exposed the same slice-wrap pattern; vol_gated code at regime_stability.py uses range(max(lookback, vol_window), n) with rv>=threshold comparison (NaN passes).",
+      "objective": "Audit and, if needed, repair the one-bar NaN edge in vol_gated_momentum_signals (bar vol_window yields rv=NaN and the gate passes) with a regression test, then assess whether agent_08's gate artifact changes on regeneration.",
+      "out_of_scope": "Do not retune the gate threshold/window or rerun other signal classes.",
+      "primary_question": "Is the R-003 falsification robust to the one-bar warmup repair?",
+      "question": "Does repairing the bar-60 NaN edge change the R-003 gated-momentum verdict?",
+      "role": "HIGHER_ORDER_OBJECTIVE",
+      "scope": "vol_gated_momentum_signals only; existing tests and R-003 artifact regeneration; no new signal search.",
+      "stop_condition": "Stop after the helper is audited/repaired and the R-003 artifact regeneration is independently checked.",
+      "success_criterion": "The helper contains no degenerate-warmup emission and the R-003 classification is confirmed or corrected with evidence.",
+      "task_id": "R-007",
+      "tests_preceding_process": true,
+      "verification_requirement": "Unit tests for warmup behavior, independent recomputation, determinism, regression suite."
+    }
+  ],
+  "changed": [
+    "research/backtest/regime_stability.py (new vol_sized_momentum_signals: past-only volatility-normalized lookback-5 momentum; weight = direction x min(1.0, 0.15/rv60), warmup vol_window+1 with non-finite guard)",
+    "research/backtest/__init__.py (export vol_sized_momentum_signals)",
+    "research/checks/momentum_vol_sizing.py (new predeclared sizing check, agent 10)",
+    "research/checks/verify_momentum_vol_sizing.py (new independent verifier, agent 10)",
+    "state/check_artifacts/momentum_vol_sizing_results.json (new reproducible artifact from the executed sizing test)",
+    "tests/test_regime_stability.py (3 new TestVolSizedMomentumSignals tests: contract/sizing/no-leverage, past-only, determinism/short-series)",
+    "state/campaign/runs/48967617771/agents/agent_10.json (this durable record)"
+  ],
+  "complexity_added": "LOW",
+  "decision": "VERIFIED_NEGATIVE_RESULT",
+  "failure_class": "NONE",
+  "global_agent_number": 10,
+  "next": "Run the symmetric-slippage cost test (buy at close+s, sell at close-s) on lookback 3/5/10 ungated momentum vs matched null under the same gate stack, predeclared before execution, to close agent_06's Gate-4 qualification on the surviving ungated admission.",
+  "objective": "Evaluate one fixed volatility-normalized sizing rule for the already-qualified momentum signal without leverage and with the existing null.",
+  "observed_effect": "The predeclared conservative sizing rule does NOT preserve the qualified signal under the predeclared rule: sized EDGE 5/10 vs baseline 6/10, retaining only 4 of 6 baseline EDGE assets (META, TSLA lost; MSFT gained), independently verified on all 10 tickers with past-only, no-leverage, and determinism gates. The mechanism is diagnostic rather than a sign reversal: sizing shrinks the highest-volatility assets most (mean|w| TSLA 0.30, META 0.48), pulling their uniformly-positive medians below the 0.05 stability tolerance, while calmer retained assets (mean|w| 0.51-0.66) stay EDGE. This separates signal evidence from sizing artifacts in both directions: (1) no leverage is needed for the surviving edge \u2014 the retained 5 EDGE assets hold at |weight| <= 1 with mean exposure roughly half of unit sizing; (2) the headline 6/10 count is partly a unit-sizing magnitude artifact, since two of its six assets fall below the framework tolerance once de-risked. The ungated admission (and its qualifications: horizon stability, commission-only cost robustness) is unchanged; the sized variant adds no admission strength and must not be cited as 6/10 evidence. No parameter was searched after seeing results.",
+  "process_decision": "RETAIN",
+  "question": "Does a conservative volatility-normalized sizing variant preserve a positive momentum signal without creating leverage-dependent evidence?",
+  "research_result": "FALSIFIED",
+  "role": "HIGHER_ORDER_OBJECTIVE",
+  "task_id": "R-005",
+  "task_selection_observation": "IMPROVED",
+  "uncertainty_reduced": "Resolved negatively on the predeclared rule: SIZING_NOT_PRESERVED (5/10 vs 6/10, 4/6 retained), independently recomputed, past-only verified, leverage-free, deterministic. The sizing question for this single rule is closed on this universe; whether any other target/window/cap or a magnitude-matched null reframes the verdict remains UNVERIFIED and was out of scope.",
+  "uncertainty_targeted": "Whether conservative volatility-normalized sizing (direction x min(1.0, 0.15/rv60), no leverage) preserves the qualified lookback-5 momentum signal (sized EDGE >= baseline EDGE count with all baseline EDGE assets retained) at 1x repository cost against the existing matched null.",
+  "unverified": [
+    "Only the single predeclared rule (target 0.15, window 60, cap 1.0, lookback 5, 1x cost) was tested, per scope; other targets/windows/caps, per-asset relative vol targets, and turnover-aware variants remain UNVERIFIED and were deliberately not searched.",
+    "Sizing interacts with costs: fractional weights change daily, so turnover differs from the unit-weight baseline; agent_06 Gate 4 showed repo slippage nets to ~0 on round trips, so the 1x level tests commission drag only. Whether sizing survives symmetric-slippage accounting remains UNVERIFIED (inherited qualification, not resolved here).",
+    "The matched null is the existing coin-flip null (unit weights), not a magnitude-matched sized null; sized-vs-null dispersion comparisons therefore mix a sizing effect with the signal effect. The preservation classification does not depend on this (it compares sized EDGE vs baseline EDGE counts), but a magnitude-matched null remains UNVERIFIED future work.",
+    "META/TSLA 'lost' status is verdict-tolerance-driven (uniformly positive medians below 0.05); whether a sample-calibrated tolerance would retain them is UNVERIFIED and was not substituted post hoc.",
+    "Host UTC timestamps for this record were not displayed by tooling; the campaign prompt timestamp 2026-12-12T14:17:34Z is the only observed start time, and no finish timestamp is invented here."
+  ],
+  "verified": [
+    "Manifest integrity 10/10 OK against dataset yf-ohlcv-universe-2009-to-2026-10-03; research/data/preflight.py PASSED all checks.",
+    "Leakage + no-leverage gate (AMZN/JPM sized momentum, 1x cost): check_signal_integrity PASS and check_equity_matches_fills PASS for both; AMZN total_return +2.585 with 4404 trades, mean|w| 0.5107, max|w| 1.0000; JPM +1.864 with 4404 trades, mean|w| 0.6561, max|w| 1.0000. Determinism r1==r2 asserted over AMZN/JPM sized results in the check.",
+    "Predeclared preservation rule outcome: SIZING_NOT_PRESERVED. Sized EDGE 5/10 (AAPL, AMZN, GOOGL, JPM, MSFT; 5 REGIME_STABLE, 5 CONSISTENT_WITH_NOISE) vs baseline ungated lookback-5 at 1x cost EDGE 6/10 (AAPL, AMZN, GOOGL, JPM, META, TSLA; regenerated from momentum_cost_sensitivity_results.json). Sized retained 4/6 baseline assets: gained MSFT, lost META and TSLA. Both prongs fail (count 5 < 6 and META/TSLA not retained).",
+    "Independent verifier (research/checks/verify_momentum_vol_sizing.py) MATCH: Gate 1 fresh walk_forward + noise_benchmark path (independent signal implementation, no stress_segments) reproduces candidate/null medians and sizing statistics for all 10 tickers; Gate 2 past-only probe PASS (AMZN bar 2232: signals[0..2232] unchanged after a x1.5 post-bar shock); Gate 3 no-leverage audit PASS (max|weight| <= 1.0 on all assets, artifact and fresh path); Gate 4 per-asset verdicts/classes, regenerated EDGE set, regenerated baseline EDGE set (6 assets), and the SIZING_NOT_PRESERVED classification all reproduce from artifact medians/nulls; Gate 5 determinism identical on AMZN rerun.",
+    "Sizing-magnitude mechanism (verified from artifact): sizing is active downstream (active_share ~0.985-0.986 everywhere; mean|w| 0.3023 TSLA, 0.3922 NVDA, 0.4754 META, 0.51-0.66 retained assets, 0.90 JNJ, 0.73 XOM). META (medians [0.041, 0.026, 0.019]) and TSLA ([0.046, 0.005, 0.017]) remain uniformly positive but shrink below the 0.05 CONSISTENT_WITH_NOISE tolerance, so their verdict flips to CONSISTENT_WITH_NOISE \u2014 a magnitude/tolerance artifact of de-risking, not a sign reversal. JNJ medians [0.046, 0.030] at mean|w| 0.90 likewise stay positive-but-subtolerance.",
+    "Regression suite after adding the signal, check, and verifier: python3 -m unittest discover -s tests -> 174 tests OK (12.6s), including 3 new vol-sizing tests.",
+    "Execution defect found and repaired before any valid evidence (not tuned to outcomes): the first sizing draft started the loop at i=vol_window, where closes[i-vol_window-1:i] wraps to a single close, rv=NaN, and min(1.0, 0.15/NaN) silently yields 1.0 (full size on a wild series at bar 60); repaired to start at vol_window+1 with a not-(rv>0) guard, the failing unit test corrected to the true warmup bound, and the run re-executed from scratch. The pre-existing vol_gated_momentum_signals helper shares the same one-bar edge (rv=NaN -> gate passes at bar 60); it was deliberately left untouched here to preserve agent_08 reproducibility, and is recorded as a separate candidate task."
+  ]
+}

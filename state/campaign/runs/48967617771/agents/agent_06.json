@@ -1,0 +1,42 @@
+{
+  "agent_number": 6,
+  "campaign_slot": 6,
+  "global_agent_number": 6,
+  "role": "HIGHER_ORDER_OBJECTIVE",
+  "task_id": "R-001",
+  "objective": "Run a bounded cost-sensitivity check for lookback 3/5/10 momentum under the repository's existing realistic cost model and matched null.",
+  "bottleneck": "The candidate positive momentum evidence is short-horizon and mechanical; cost robustness remains decision-relevant.",
+  "question": "Does the short-horizon momentum edge survive conservative transaction-cost stress on the collected real-data universe?",
+  "action": "Executed the predeclared cost grid (lookbacks 3/5/10 x cost {0,1,2,5}x the repository realistic model from examples/ma_crossover_real_data.py cfg1: commission_per_trade=2.0, commission_per_share=0.003, slippage_cents=2.0, slippage_proportional=0.0005, initial_capital=1e6) on the 10-asset collected universe through the existing stress_segments walk-forward regime-stability gate (train=252d/test=84d/warmup=60d/overlap=60d, 4 volatility blocks) with a matched coin-flip null at the same cost level per cell, plus manifest/preflight/leakage gates and determinism; then independently verified via a fresh walk_forward + noise_benchmark path (no stress_segments call), zero-cost cross-consistency vs momentum_lookback_sweep_results.json, verdict regeneration, an engine cost-accounting audit, and determinism.",
+  "changed": [
+    "research/checks/momentum_cost_sensitivity.py (new predeclared cost-sensitivity check, agent 06; design mirrors the quarantined agent-02 draft, predeclared before first execution here)",
+    "research/checks/verify_momentum_cost_sensitivity.py (new independent verifier, agent 06)",
+    "state/check_artifacts/momentum_cost_sensitivity_results.json (new reproducible artifact from the executed grid)",
+    "state/campaign/runs/48967617771/agents/agent_06.json (this durable record)"
+  ],
+  "verified": [
+    "Manifest integrity 10/10 OK against dataset yf-ohlcv-universe-2009-to-2026-10-03; research/data/preflight.py PASSED all checks (existence/integrity, survivorship, completeness, ordering, no future dates, OHLC consistency, volume, price positivity, gaps audit).",
+    "Leakage gate (AMZN/JPM, lookback=5, 1x cost): check_signal_integrity PASS and check_equity_matches_fills PASS for both; AMZN total_return +5.518 with 4451 trades and $21,055 total commission; JPM total_return +3.904 with 4439 trades and $13,139 total commission. Determinism r1==r2 asserted over the full grid on AMZN/JPM.",
+    "Universe COST_ROBUST under the predeclared rule: per-asset COST_ROBUST (>=2 of 3 lookbacks positive REGIME_STABLE) counts are 6/10 at 0x, 6/10 at 1x, 6/10 at 2x, 7/10 at 5x; the same six assets (AAPL, MSFT, GOOGL, AMZN, META, TSLA) are COST_ROBUST at every level; NVDA/JNJ/XOM are NO_EDGE at every level; JPM is SENSITIVE at 1x/2x and COST_ROBUST only at 5x (a null-dispersion artifact class, reported descriptively; 5x does not change the classification).",
+    "Independent verifier (research/checks/verify_momentum_cost_sensitivity.py) MATCH: Gate 1 fresh walk_forward + noise_benchmark recomputation of all 120 cells (10 tickers x 3 lookbacks x 4 multipliers) MATCH on candidate and null medians; Gate 2 zero-cost column reproduces momentum_lookback_sweep_results.json exactly (medians and nulls) for all 10 tickers x 3 lookbacks; Gate 3 per-asset cost verdicts and the universe classification regenerate from artifact medians/nulls (counts 6/6/6/7 -> COST_ROBUST); determinism identical on AMZN lb5 1x rerun.",
+    "Gate 4 engine cost-accounting audit (verified): at proportional slippage 0.0005 and 0.0025 a buy at close 100 fills at 100.05/100.25 and the matching sell fills at the SAME uplifted price (100.05/100.25), final equity $1,000,000; the repository engine fills sells at close+slippage (same uplift as buys), so slippage nets ~0 on round trips and the grid effectively tests commission drag only (e.g. AAPL segment-0 lb5 median +0.071 at 0x remains ~+0.071 at 5x). The COST_ROBUST verdict is therefore conditional on commission-drag accounting under the repository cost model as implemented.",
+    "Regression suite after adding the check and verifier: python3 -m unittest discover -s tests -v -> 168 tests OK (12.6s). No signal rules were tuned after seeing cost results; no universe expansion; no leverage introduced."
+  ],
+  "unverified": [
+    "Symmetric execution slippage (buy at close+s, sell at close-s) was not tested by this grid because the repository engine nets slippage to ~0 on round trips (Gate 4); whether the edge survives a symmetric-slippage cost model remains UNVERIFIED and is the remaining decision-relevant qualification.",
+    "The cost grid uses the repository's existing realistic model exactly as implemented; real-world bid-ask spread, market impact beyond the proportional term, borrow costs for shorts, and partial-fill effects are outside this model and were not measured.",
+    "JPM's 5x COST_ROBUST transition reflects null-dispersion inflation rather than an improved candidate edge, so the 7/10 count at 5x should not be read as cost-strengthening evidence.",
+    "Host UTC timestamps for this record were not displayed by tooling (date subcommands denied); the campaign prompt timestamp 2026-12-12T12:52:12Z is the only observed start time, and no finish timestamp is invented here."
+  ],
+  "observed_effect": "The qualified short-horizon momentum edge survives the repository cost model at 1x and 2x under the predeclared rule: the same six assets hold COST_ROBUST at 0x/1x/2x/5x and no robust asset degrades with cost, so execution-cost robustness under the repo model is now classified rather than assumed. Two qualifications dominate the interpretation: (1) Gate 4 shows the grid tests commission drag only because engine slippage nets to ~0 on round trips, so COST_ROBUST means 'survives commission drag at 1x-2x', not 'survives symmetric execution slippage'; (2) JPM's 5x-only robustness is a null-dispersion artifact. The preceding zero-cost admission (lookback 3/5/10 robust in 6/10) is therefore strengthened only conditionally, and the symmetric-slippage test is the next decision-relevant frontier cell. No tuning was performed after seeing results.",
+  "uncertainty_targeted": "Whether the admitted short-horizon momentum edge (lookbacks 3/5/10, 6/10 robust at zero cost) survives the repository's existing realistic transaction-cost model against a matched coin-flip null.",
+  "uncertainty_reduced": "Resolved conditionally: under the predeclared classification rule the universe is COST_ROBUST (6/10 at both 1x and 2x; identical six assets at every level), independently verified on all 120 cells with a zero-cost anchor MATCH. Left unresolved only the symmetric-slippage accounting question exposed by Gate 4, real-world microstructure costs outside the repo model, and the JPM 5x null-dispersion artifact's proper handling.",
+  "process_decision": "RETAIN",
+  "research_result": "TESTED",
+  "decision": "RETAIN",
+  "next": "Run a symmetric-slippage cost test (buy at close+s, sell at close-s) on lookback 3/5/10 momentum vs matched null under the same gate stack, predeclared before execution, to close the Gate-4 qualification before any stronger admission of the momentum evidence.",
+  "candidate_tasks": [],
+  "complexity_added": "LOW",
+  "failure_class": "NONE",
+  "task_selection_observation": "IMPROVED"
+}
