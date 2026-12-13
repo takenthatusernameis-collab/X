@@ -1,0 +1,2180 @@
+diff --git a/research/METHODOLOGY.md b/research/METHODOLOGY.md
+index 6ec06435..8926d85f 100644
+--- a/research/METHODOLOGY.md
++++ b/research/METHODOLOGY.md
+@@ -23,9 +23,15 @@ own audited data and provenance; the same tooling is used.
+ 
+ ## No-look-ahead rules (enforced by the engine)
+ 
+-1. **Close-only pricing.** Every fill executes at `close +
+-   fixed_slippage + proportional_slippage`. Open/high/low are never
+-   used for execution, so no intrabar lookahead is possible.
++1. **Close-only pricing with adverse slippage.** Every fill executes
++   at the bar close adjusted by directionally adverse slippage: buys
++   at `close + fixed_slippage + proportional_slippage`, sells at
++   `close - fixed_slippage - proportional_slippage`, so slippage
++   always costs the trader and never cancels on round trips
++   (repaired in campaign 49059323914 agent 08 / R-006; the prior
++   convention added slippage on both sides, making round-trip
++   slippage net to zero). Open/high/low are never used for execution,
++   so no intrabar lookahead is possible.
+ 2. **Warmup discipline.** The first `warmup_periods` bars hold initial
+    capital unchanged and no signal is used. Signal authors must pad
+    their signal series (e.g., neutral before the slow moving average)
+diff --git a/research/backtest/engine.py b/research/backtest/engine.py
+index 9eca8a12..95e7d0b1 100644
+--- a/research/backtest/engine.py
++++ b/research/backtest/engine.py
+@@ -2,7 +2,13 @@
+ 
+ Design rules (enforced here and documented in research/METHODOLOGY.md):
+ - Signals are applied at the close of the same bar: no open/high/low
+-  lookahead. Fill price = close + fixed slippage + proportional slippage.
++  lookahead. Fill price = close with DIRECTIONALLY ADVERSE slippage:
++  buys execute at close + fixed + proportional slippage, sells at
++  close - fixed - proportional slippage, so slippage always costs the
++  trader and never cancels on round trips (repaired in campaign
++  49059323914 agent 08 / R-006; prior symmetric convention added
++  slippage on both sides, making round-trip slippage net to zero and
++  cost stresses commission-only).
+ - warmup_periods bars are skipped: equity is initial capital and no
+   signals are used. Signal authors must pad their signal series so that
+   no real signal exists before the warmup boundary.
+@@ -65,8 +71,8 @@ class BacktestConfig:
+     target_exposure: float = 1.0     # gross exposure (long or short) as fraction of cash
+     commission_per_trade: float = 0.0
+     commission_per_share: float = 0.0
+-    slippage_cents: float = 0.0      # fixed slippage per share, in cents
+-    slippage_proportional: float = 0.0  # proportional slippage (0.001 = 10 bps)
++    slippage_cents: float = 0.0      # fixed adverse slippage/share, in cents (buy +, sell -)
++    slippage_proportional: float = 0.0  # proportional adverse slippage (0.001 = 10 bps)
+     warmup_periods: int = 0          # leading bars to skip for indicator warmup
+     risk_free: float = 0.0
+     periods_per_year: int = 252
+@@ -103,6 +109,21 @@ class WalkForwardResult:
+     aggregate_metrics: dict
+ 
+ 
++def _adverse_fill_price(close: float, delta: float, cfg: BacktestConfig) -> float:
++    """Close-only fill price with directionally adverse slippage.
++
++    ``delta > 0`` (net buying: buy / cover / increase_long) pays up:
++    ``close + slippage``. ``delta < 0`` (net selling: sell / short /
++    reduce_short) receives less: ``close - slippage``. Slippage is
++    therefore always adverse to the trader and accumulates over round
++    trips instead of cancelling. Zero slippage in ``cfg`` reproduces
++    the prior zero-cost fill exactly, so all zero-cost results are
++    preserved byte-for-byte.
++    """
++    slip = cfg.slippage_cents / 100.0 + close * cfg.slippage_proportional
++    return close + slip if delta > 0 else close - slip
++
++
+ def _side_label(delta: float, shares: float) -> str:
+     if abs(delta) < 1e-12:
+         return "neutralize"
+@@ -149,13 +170,10 @@ def _run_bars(
+             equity_curve[i] = cash + shares * bar.close
+             positions[i] = shares
+         else:
+-            # Fill at close + fixed slippage + proportional slippage.
+-            # close-only pricing enforces no open/high/low lookahead.
+-            fill_price = (
+-                bar.close
+-                + cfg.slippage_cents / 100.0
+-                + bar.close * cfg.slippage_proportional
+-            )
++            # Fill at the close with directionally adverse slippage
++            # (buy pays up, sell receives less). Close-only pricing
++            # enforces no open/high/low lookahead.
++            fill_price = _adverse_fill_price(bar.close, delta, cfg)
+             commission = (
+                 cfg.commission_per_trade
+                 + abs(delta) * cfg.commission_per_share
+@@ -185,11 +203,7 @@ def _run_bars(
+                 # Margin call: liquidate to neutral at the current close.
+                 old_shares = shares
+                 delta = -old_shares
+-                fill_price = (
+-                    bar.close
+-                    + cfg.slippage_cents / 100.0
+-                    + bar.close * cfg.slippage_proportional
+-                )
++                fill_price = _adverse_fill_price(bar.close, delta, cfg)
+                 commission = (
+                     cfg.commission_per_trade
+                     + abs(delta) * cfg.commission_per_share
+diff --git a/research/backtest/regime_stability.py b/research/backtest/regime_stability.py
+index 09a3cdd2..8c240895 100644
+--- a/research/backtest/regime_stability.py
++++ b/research/backtest/regime_stability.py
+@@ -878,7 +878,7 @@ def mean_reversion_signals(
+     out: List[Signal] = [Signal(date=i + 1, weight=0.0) for i in range(n)]
+     lookback = int(lookback)
+     for i in range(lookback, n):
+-        ret = float(np.mean(np.log(closes[i - lookback + 1 : i + 1])))
++        ret = float(np.log(closes[i] / closes[i - lookback]))
+         out[i] = Signal(date=i + 1, weight=-1.0 if ret > 0 else 1.0)
+     return out
+ 
+@@ -908,7 +908,7 @@ def momentum_signals(
+     out: List[Signal] = [Signal(date=i + 1, weight=0.0) for i in range(n)]
+     lookback = int(lookback)
+     for i in range(lookback, n):
+-        ret = float(np.mean(np.log(closes[i - lookback + 1 : i + 1])))
++        ret = float(np.log(closes[i] / closes[i - lookback]))
+         out[i] = Signal(date=i + 1, weight=1.0 if ret > 0 else -1.0)
+     return out
+ 
+diff --git a/research/checks/mean_reversion.py b/research/checks/mean_reversion.py
+index d2797853..445787d1 100644
+--- a/research/checks/mean_reversion.py
++++ b/research/checks/mean_reversion.py
+@@ -34,6 +34,20 @@ on the new signal. Determinism is asserted via an internal independent
+ recomputation.
+ 
+ Research / simulation only. No live trading or production execution.
++
++RE-RUN NOTE (campaign 49059323914, agent 06, task R-007): this check is
++re-run under the corrected signal definition. The prior FALSIFIED verdict
++generated by earlier runs of this file was INVALIDATED by agent 04 (R-002):
++`regime_stability.py::mean_reversion_signals` computed `mean(log(price))`
++(a level; constant-short on 4460/4465 bars) instead of the lookback
++log-return. The framework definition was repaired in R-002; the pre-repair
++artifact is preserved as
++`state/check_artifacts/mean_reversion_results_invalidated_r002.json`.
++This re-run writes the corrected-definition artifact to
++`mean_reversion_results.json`, verified by `verify_mean_reversion.py`
++(whose own signal was likewise repaired from the defective level form to
++the log-return form). Reversal is the exact sign-flip control of momentum:
++if corrected momentum earns no edge, corrected reversal must also earn none.
+ """
+ from __future__ import annotations
+ 
+diff --git a/research/checks/momentum.py b/research/checks/momentum.py
+index e05e0170..48dbbe16 100644
+--- a/research/checks/momentum.py
++++ b/research/checks/momentum.py
+@@ -32,6 +32,17 @@ coin-flip null) exercises the parameter-robustness gate. Determinism is
+ asserted via an internal independent recomputation.
+ 
+ Research / simulation only. No live trading or production execution.
++
++RE-RUN NOTE (campaign 49059323914, agent 06, task R-007): this check is
++re-run under the corrected signal definition. The prior momentum admission
++generated by earlier runs of this file was INVALIDATED by agent 04 (R-002):
++`regime_stability.py::momentum_signals` computed `mean(log(price))` (a
++level; constant-long on 4460/4465 bars) instead of the lookback log-return.
++The framework definition was repaired in R-002; the pre-repair artifact is
++preserved as `state/check_artifacts/momentum_results_invalidated_r002.json`.
++This re-run writes the corrected-definition artifact to
++`momentum_results.json`, verified by `verify_momentum.py` (whose own signal
++was likewise repaired from the defective level form to the log-return form).
+ """
+ from __future__ import annotations
+ 
+diff --git a/research/checks/momentum_hold_period_sensitivity.py b/research/checks/momentum_hold_period_sensitivity.py
+index d6f76e79..cd1a84f4 100644
+--- a/research/checks/momentum_hold_period_sensitivity.py
++++ b/research/checks/momentum_hold_period_sensitivity.py
+@@ -20,8 +20,26 @@ threshold, and coin-flip null as the existing momentum check
+ (`research/checks/momentum.py`) are used; the only change is a hold-period
+ transform applied to the signal series before the walk-forward. The null is
+ the framework's coin-flip benchmark run on the same segments -- identical to
+-momentum.py -- so the H=1 run is a direct replication of the admitted
+-evidence.
++momentum.py.
++
++REPAIR NOTES (49059323914 agent 04, pre-execution for the class threshold
++note below; post-first-run for the segment rebuild defect):
++- Signal definition: `regime_stability.py::momentum_signals` /
++  `mean_reversion_signals` computed `mean(log(price))` (a level, positive
++  whenever price > 1) instead of the lookback log-return
++  `log(closes[i]/closes[i-lookback])`, i.e. a constant-long /
++  constant-short construction. Repaired before the recorded run; the
++  prior momentum admission and all momentum-family artifacts generated
++  under the defective definition are therefore NOT valid evidence for
++  the directional momentum signal and must be re-derived. This run uses
++  the corrected definition throughout.
++- Segment rebuild defect (first corrected run, verifier Gate 1/2
++  MISMATCH at hold>=3): `stress_segments`' `parameter_sweep` recomputes
++  signals on segment-local closes, so the hold-phase/warmup restarted
++  per segment while the `signals=` argument (and the independent
++  verifier) use full-series-then-sliced signals. The check now detects
++  this by identity and uses the full-series slice; no parameter, grid,
++  or data choice changed.
+ 
+ Classification scheme (predeclared; applied after the grid runs, not used
+ to select parameters):
+@@ -37,19 +55,33 @@ to select parameters):
+                         (anywhere in the grid);
+       NO_EDGE         = no positive edge at any hold.
+   - Universe-level classification of the effect:
+-      HORIZON_STABLE        = the 7/10 H=1 REGIME_STABLE-positive assets
+-                              remain uniformly positive REGIME_STABLE at
+-                              all holds in the grid; no asset shows a
++      HORIZON_STABLE        = the H=1 positive-edge asset set (REGIME_STABLE
++                              with uniformly positive medians; 6 assets,
++                              the ROBUST set of the prior lookback sweep)
++                              remains positive REGIME_STABLE at every hold
++                              in the grid; no positive-edge asset shows a
+                               SINGULAR hold profile; the effect is not a
+-                              single-point timing artifact.
++                              single-point timing artifact. Sub-counts
++                              (n_edge_at_h1, n_edge_min_across_grid) are
++                              recorded in the artifact either way.
+       HORIZON_SENSITIVE     = the edge's presence depends on hold period:
+                               present at some holds, absent or weaker at
+                               others, but not confined to a single hold.
+       HORIZON_SINGULAR      = the positive edge is confined to exactly one
+-                              hold period across the universe -- a
+-                              single-point timing artifact.
++                              hold period across the universe (only one hold
++                              period has any positive REGIME_STABLE edge) --
++                              a single-point timing artifact.
+       HORIZON_DESTROYED     = no positive edge survives at any hold.
+ 
++REPAIR NOTE (pre-execution, 49059323914 agent 04): the as-written
++universe-classification rule compared against a hard-coded >= 7 threshold,
++which is unreachable on this universe (the H=1 uniformly-positive
++REGIME_STABLE count is 6, the ROBUST set verified in
++momentum_lookback_sweep_results.json), and the persisted
++`hold_profiles` mapping wrote the per-hold label rather than the
++per-asset profile. Both were corrected before the first run to code the
++predeclared semantics above; no parameter, grid, or data choice changed.
++
+ A-priori falsification prediction: if the H=1 edge is a timing artifact of
+ daily rebalancing, extending the hold should erase it: medians should
+ decline with hold period and the REGIME_STABLE-positive set should collapse
+@@ -98,6 +130,7 @@ def hold_effective_signals(signals, hold):
+     No look-ahead: the transform only reindexes the signal series; each
+     output bar depends on signals at or before that bar.
+     """
++    hold = int(hold)
+     n = len(signals)
+     out = list(signals)
+     for i in range(n):
+@@ -105,10 +138,43 @@ def hold_effective_signals(signals, hold):
+             out[i] = bt.Signal(date=i + 1, weight=0.0)
+         else:
+             idx = i - (i - LOOKBACK) % hold
+-            out[i] = bt.Signal(date=i + 1, weight=signals[idx].weight)
++            out[i] = bt.Signal(date=i + 1, weight=float(signals[idx].weight))
+     return out
+ 
+ 
++def _full_series_fn(closes_ref, hold):
++    """Signal function matching `stress_segments`' full-series
++    construction: when called with the full series it returns the
++    hold-transformed full-series signal; when `parameter_sweep` re-calls
++    it on a segment slice, the slice's first close is located in the
++    full series and the corresponding full-series slice is returned.
++    This reproduces the `signals=` (full-series-then-sliced) construction
++    that the independent verifier uses, instead of a per-segment rebuild
++    that restarts the warmup/hold phase."""
++    cache = {}
++
++    def _eff(h):
++        if h not in cache:
++            cache[h] = hold_effective_signals(
++                bt.momentum_signals(closes_ref, lookback=LOOKBACK), h)
++        return cache[h]
++
++    def fn(c, **p):
++        h = int(round(float(p.get("hold", hold))))
++        e = _eff(h)
++        if len(c) == len(closes_ref):
++            return e
++        # Segment-local call: c is a contiguous slice of closes_ref.
++        # Locate it by matching the head value and confirming the tail.
++        starts = np.nonzero(closes_ref == c[0])[0]
++        for st in starts:
++            if st + len(c) <= len(closes_ref) and np.array_equal(
++                    closes_ref[st:st + len(c)], c):
++                return e[st:st + len(c)]
++        raise ValueError("segment slice not found in full closes series")
++    return fn
++
++
+ def run_asset(asset, tickers, hold):
+     """Regime-stability gate for one asset at one hold period."""
+     bars = tickers[asset]
+@@ -120,7 +186,7 @@ def run_asset(asset, tickers, hold):
+     if len(eff) != len(closes):
+         raise ValueError(f"{asset} hold={hold}: effective signals {len(eff)} != bars {len(closes)}")
+     res = bt.stress_segments(
+-        signals_fn=lambda c, **p: hold_effective_signals(bt.momentum_signals(c, lookback=LOOKBACK), hold),
++        signals_fn=_full_series_fn(closes, hold),
+         bars=list(bars),
+         signals=eff,
+         param_grid=[{"hold": hold}],
+@@ -175,16 +241,23 @@ def perturbation_sweep(n_bars=600):
+     )
+ 
+ 
+-def asset_hold_profile(medians):
+-    """Classify one asset's edge across the hold grid (per-asset medians,
+-    first segment median is the canonical cross-segment edge proxy)."""
+-    has_pos = [m > 0 for m in medians]
+-    if all(has_pos):
++def is_edge(verdict, medians):
++    """Positive-edge predicate for one asset at one hold: a REGIME_STABLE
++    verdict with uniformly positive medians (the same definition the
++    classification loop uses)."""
++    return verdict == "REGIME_STABLE" and all(m > 0 for m in medians)
++
++
++def asset_hold_profile(has_edge):
++    """Classify one asset's edge across the hold grid from the per-hold
++    edge flags: all holds -> STABLE_EDGE; exactly one -> SINGULAR; some
++    but not all -> WEAKENS; none -> NO_EDGE."""
++    n_pos = sum(bool(x) for x in has_edge)
++    if n_pos == len(has_edge):
+         return "STABLE_EDGE"
+-    if any(has_pos):
+-        n_pos = sum(has_pos)
+-        if n_pos == 1:
+-            return "SINGULAR"
++    if n_pos == 1:
++        return "SINGULAR"
++    if n_pos > 1:
+         return "WEAKENS"
+     return "NO_EDGE"
+ 
+@@ -267,102 +340,96 @@ def main() -> int:
+         per_asset[asset] = holds
+ 
+     # Full-universe generalization: hold-period grid on all collected tickers.
++    # NOTE: stress_segments_across_tickers rebuilds signals on
++    # segment-local closes inside its parameter_sweep, which restarts the
++    # momentum warmup and hold phase per segment and disagrees with the
++    # full-series-then-sliced construction at hold>=3 (verifier Gate 1/2
++    # mismatch, first corrected run). Reuse run_asset per ticker instead,
++    # so the universe path is identical by construction to the per-asset
++    # path and to the independent verifier.
+     tickers_univ = {}
+     for entry in manifest["entries"]:
+         ticker = entry["ticker"]
+         tickers_univ[ticker] = bt.load_ticker(ticker)[0]
++    ticker_order_univ = [entry["ticker"] for entry in manifest["entries"]]
+     hold_sums = {}
+     for hold in HOLD_PERIODS:
+-        summary = bt.stress_segments_across_tickers(
+-            tickers=tickers_univ,
+-            signals_fn=lambda c, h=hold, **kw: hold_effective_signals(
+-                bt.momentum_signals(c, lookback=LOOKBACK), h),
+-            regime_labels_fn=lambda c: bt.volatility_blocks(c, n_blocks=N_BLOCKS, window=WINDOW),
+-            baseline=(("hold", float(hold)),),
+-            param_grid=[{"hold": hold}],
+-            train_window=TRAIN,
+-            test_window=TEST,
+-            warmup=WARM,
+-            overlap_window=OVERLAP,
+-            periods_per_year=252,
+-            min_segment_bars=MIN_SEGMENT_BARS,
+-        )
++        per_asset_univ = {}
++        counts = {}
++        for t in ticker_order_univ:
++            r = run_asset(t, tickers_univ, hold)
++            per_asset_univ[t] = dict(
++                segments=[s.name for s in r.scenarios],
++                medians=[round(s.baseline_median_log_return, 3) for s in r.scenarios],
++                null_medians=[round(s.noise_median_log_return, 3) for s in r.scenarios],
++                candidate_dispersion=round(r.candidate_dispersion, 3),
++                null_dispersion=round(r.null_dispersion, 3),
++                verdict=r.overall_verdict,
++            )
++            counts[r.overall_verdict] = counts.get(r.overall_verdict, 0) + 1
+         hold_sums[str(hold)] = dict(
+-            verdict_counts=summary.verdict_counts,
+-            ticker_order=summary.ticker_order,
+-            per_asset=dict(
+-                (t, dict(
+-                    segments=[s.name for s in r.scenarios],
+-                    medians=[round(s.baseline_median_log_return, 3) for s in r.scenarios],
+-                    null_medians=[round(s.noise_median_log_return, 3) for s in r.scenarios],
+-                    candidate_dispersion=round(r.candidate_dispersion, 3),
+-                    null_dispersion=round(r.null_dispersion, 3),
+-                    verdict=r.overall_verdict,
+-                ))
+-                for t, r in summary.assets.items()
+-            ),
++            verdict_counts=counts,
++            ticker_order=list(ticker_order_univ),
++            per_asset=per_asset_univ,
+         )
+         print("=== Hold {} across collected universe ===".format(hold))
+-        print("  " + summary.inspect().replace("\n", "\n  "))
++        print("  verdict counts: {}".format(counts))
++        for t in ticker_order_univ:
++            pa = per_asset_univ[t]
++            print("    {:6s}: segments={} candidate_medians={} verdict={}".format(
++                t, pa["segments"], pa["medians"], pa["verdict"]))
+         print("")
+ 
+     # Universe-level classification (predeclared scheme).
+     print("=== 5. Universe-level holding-period classification ===")
+     ticker_order = hold_sums[str(HOLD_PERIODS[0])]["ticker_order"]
+     edge_counts = {str(h): 0 for h in HOLD_PERIODS}
+-    singular_assets = []
+-    stable_assets = []
+-    profiles = {}
++    per_asset_profile = {}
++    h1_edge_assets = []
+     for t in ticker_order:
+-        asset_profiles = {}
++        has_edge = []
+         for h in HOLD_PERIODS:
+             prof = hold_sums[str(h)]["per_asset"][t]
+-            prof = {k: v for k, v in prof.items() if k != "segments"}
+-            asset_profiles[str(h)] = prof
+-            medians = prof["medians"]
+-            is_edge = prof["verdict"] == "REGIME_STABLE" and all(m > 0 for m in medians)
+-            if is_edge:
++            edge = is_edge(prof["verdict"], prof["medians"])
++            has_edge.append(edge)
++            if edge:
+                 edge_counts[str(h)] += 1
+-        profiles[t] = asset_profiles
+-    for t in ticker_order:
+-        p = profiles[t]
+-        medians = [p[str(h)]["medians"] for h in HOLD_PERIODS]
+-        first_seg_medians = [mm[0] for mm in medians]
+-        # Positive edge if the canonical first-segment median is positive and
+-        # the overall verdict is REGIME_STABLE at that hold.
+-        has_pos = []
+-        for h in HOLD_PERIODS:
+-            prof = p[str(h)]
+-            is_edge = prof["verdict"] == "REGIME_STABLE" and all(m > 0 for m in prof["medians"])
+-            has_pos.append(is_edge)
+-        n_pos = sum(has_pos)
+-        if all(has_pos):
+-            profile = "STABLE_EDGE"
+-            stable_assets.append(t)
+-        elif n_pos == 1:
+-            profile = "SINGULAR"
+-            singular_assets.append(t)
+-        elif n_pos > 1:
+-            profile = "WEAKENS"
+-        else:
+-            profile = "NO_EDGE"
+-        print("  {:6s}: edge_at_holds={} -> {}".format(t, str(has_pos), profile))
+-
+-    # Universe-level classification.
++        profile = asset_hold_profile(has_edge)
++        per_asset_profile[t] = profile
++        if has_edge[0]:
++            h1_edge_assets.append(t)
++        print("  {:6s}: edge_at_holds={} -> {}".format(t, str(has_edge), profile))
++    singular_assets = [t for t in ticker_order if per_asset_profile[t] == "SINGULAR"]
++    stable_assets = [t for t in ticker_order if per_asset_profile[t] == "STABLE_EDGE"]
++
++    # Universe-level classification (predeclared semantics). A positive
++    # edge from the H=1 set that survives every hold with no SINGULAR
++    # profile among the H=1-edge assets is HORIZON_STABLE; an edge
++    # present at some holds but not all is HORIZON_SENSITIVE; an edge
++    # present at exactly one hold period across the universe is
++    # HORIZON_SINGULAR; no edge at any hold is HORIZON_DESTROYED.
+     n_edge_at_h1 = edge_counts[str(HOLD_PERIODS[0])]
+     n_edge_all = min(edge_counts.values())
+-    if n_edge_all >= 7 and len(singular_assets) == 0 and n_edge_at_h1 >= 7:
+-        effect_class = "HORIZON_STABLE"
+-    elif len(singular_assets) > 0:
+-        effect_class = "HORIZON_SINGULAR"
+-    elif n_edge_at_h1 == 0:
++    holds_with_edges = [h for h in HOLD_PERIODS if edge_counts[str(h)] > 0]
++    h1_singular = [t for t in h1_edge_assets if per_asset_profile[t] == "SINGULAR"]
++    if n_edge_at_h1 == 0 and not holds_with_edges:
+         effect_class = "HORIZON_DESTROYED"
++    elif len(holds_with_edges) == 1:
++        effect_class = "HORIZON_SINGULAR"
++    elif (
++        n_edge_at_h1 > 0
++        and all(per_asset_profile[t] == "STABLE_EDGE" for t in h1_edge_assets)
++        and not h1_singular
++    ):
++        effect_class = "HORIZON_STABLE"
+     else:
+         effect_class = "HORIZON_SENSITIVE"
+-    print("  H=1 positive edges: {} | min across grid: {} | SINGULAR assets: {} "
+-          "-> {}".format(n_edge_at_h1, n_edge_all, len(singular_assets), effect_class))
+-    print("  stable edge across all holds ({}): {}".format(n_edge_all,
+-          ", ".join(stable_assets) if stable_assets else "none"))
++    print("  edge counts per hold: {} | H=1 edges: {} | SINGULAR assets: {} "
++          "-> {}".format(
++              {h: edge_counts[str(h)] for h in HOLD_PERIODS},
++              n_edge_at_h1, len(singular_assets), effect_class))
++    print("  STABLE_EDGE assets ({}): {}".format(
++        len(stable_assets), ", ".join(stable_assets) if stable_assets else "none"))
+     print("")
+ 
+     # Synthetic perturbation sweep over the hold grid.
+@@ -441,38 +508,14 @@ def main() -> int:
+                     for t in ticker_order
+                 ),
+             ) for h in HOLD_PERIODS},
+-            hold_profiles={t: {str(h): (
+-                "STABLE_EDGE" if all(
+-                    profiles[t][str(h)]["verdict"] == "REGIME_STABLE"
+-                    and all(m > 0 for m in profiles[t][str(h)]["medians"])
+-                ) else (
+-                    "SINGULAR" if (
+-                        sum(
+-                            profiles[t][str(h2)]["verdict"] == "REGIME_STABLE"
+-                            and all(m > 0 for m in profiles[t][str(h2)]["medians"])
+-                        ) == 1 for h2 in HOLD_PERIODS
+-                    ) else (
+-                        "WEAKENS" if sum(
+-                            profiles[t][str(h2)]["verdict"] == "REGIME_STABLE"
+-                            and all(m > 0 for m in profiles[t][str(h2)]["medians"])
+-                        ) > 1 else "NO_EDGE"
+-                    )
+-                )
+-            ) for h in HOLD_PERIODS} for t in ticker_order},
++            hold_profiles=dict(per_asset_profile),
+             effect_classification=effect_class,
+             n_edge_at_h1=n_edge_at_h1,
+             n_edge_min_across_grid=n_edge_all,
+-            stable_edge_assets=[t for t in ticker_order if all(
+-                profiles[t][str(h)]["verdict"] == "REGIME_STABLE"
+-                and all(m > 0 for m in profiles[t][str(h)]["medians"])
+-                for h in HOLD_PERIODS
+-            )],
+-            singular_assets=[t for t in ticker_order if any(
+-                sum(
+-                    profiles[t][str(h2)]["verdict"] == "REGIME_STABLE"
+-                    and all(m > 0 for m in profiles[t][str(h2)]["medians"])
+-                ) == 1 for h2 in HOLD_PERIODS
+-            )],
++            edge_counts={str(h): edge_counts[str(h)] for h in HOLD_PERIODS},
++            h1_edge_assets=list(h1_edge_assets),
++            stable_edge_assets=list(stable_assets),
++            singular_assets=list(singular_assets),
+             ticker_order=ticker_order,
+         ),
+         perturbation=pers,
+diff --git a/research/checks/verify_mean_reversion.py b/research/checks/verify_mean_reversion.py
+index 91fe3ba1..13b4fbad 100644
+--- a/research/checks/verify_mean_reversion.py
++++ b/research/checks/verify_mean_reversion.py
+@@ -88,12 +88,22 @@ def segments_from_labels(labels, min_segment_bars):
+ 
+ 
+ def mean_reversion_signals(closes, lookback):
+-    """Fresh implementation of the reversal signal (independent code path)."""
++    """Fresh implementation of the reversal signal (independent code path):
++    opposite sign of the lookback log-return log(closes[i]/closes[i-lookback]).
++
++    REPAIR NOTE (campaign 49059323914, agent 06, R-007 re-derivation): the
++    prior implementation here computed mean(log(price)) -- a level, positive
++    whenever price > 1 -- i.e. a constant-short construction matching the
++    defective framework definition repaired in regime_stability.py by
++    agent 04 (R-002). Replaced with the corrected log-return semantics so
++    this verifier independently implements the corrected definition rather
++    than asserting the old defect.
++    """
+     n = len(closes)
+     out = [bt.Signal(date=i + 1, weight=0.0) for i in range(n)]
+     lookback = int(lookback)
+     for i in range(lookback, n):
+-        ret = float(np.mean(np.log(closes[i - lookback + 1 : i + 1])))
++        ret = float(np.log(closes[i] / closes[i - lookback]))
+         out[i] = bt.Signal(date=i + 1, weight=-1.0 if ret > 0 else 1.0)
+     return out
+ 
+@@ -229,9 +239,17 @@ def main():
+                   .format(verdict_status))
+ 
+     # Perturbation recomputation (fresh walk_forward loop per param set)
+-    print("\n=== Perturbation recomputation (3 / 5 / 10 lookback) ===")
++    # REPAIR NOTE (agent 06, R-007): the check's grid is
++    # parameter_grid_around(5, multipliers=(0.5, 1.0, 2.0)) = {2.5, 5, 10}
++    # (signals cast to int, so 2.5 -> 2). This verifier previously
++    # hard-coded {3, 5, 10}; under the defective constant-short definition
++    # both grids coincided, masking the discrepancy. Read the published
++    # param sets from the artifact so the independent path evaluates
++    # exactly the parameter sets the check ran.
++    print("\n=== Perturbation recomputation (lookback sweep from artifact) ===")
+     bars = bt.generate_bars(600, seed=SEED)
+-    grid = [{"lookback": 3}, {"lookback": 5}, {"lookback": 10}]
++    grid = [{"lookback": float(dict(ps)["lookback"])}
++            for ps in artifact["perturbation"]["param_sets"]]
+     recomputed = []
+     for params in grid:
+         signals = mean_reversion_signals(bars.closes_array(), params["lookback"])
+diff --git a/research/checks/verify_momentum.py b/research/checks/verify_momentum.py
+index cd32818d..cc1dfe52 100644
+--- a/research/checks/verify_momentum.py
++++ b/research/checks/verify_momentum.py
+@@ -88,12 +88,22 @@ def segments_from_labels(labels, min_segment_bars):
+ 
+ 
+ def momentum_signals(closes, lookback):
+-    """Fresh implementation of the momentum signal (independent code path)."""
++    """Fresh implementation of the momentum signal (independent code path):
++    sign of the lookback log-return log(closes[i]/closes[i-lookback]).
++
++    REPAIR NOTE (campaign 49059323914, agent 06, R-007 re-derivation): the
++    prior implementation here computed mean(log(price)) -- a level, positive
++    whenever price > 1 -- i.e. a constant-long construction matching the
++    defective framework definition repaired in regime_stability.py by
++    agent 04 (R-002). Replaced with the corrected log-return semantics so
++    this verifier independently implements the corrected definition rather
++    than asserting the old defect.
++    """
+     n = len(closes)
+     out = [bt.Signal(date=i + 1, weight=0.0) for i in range(n)]
+     lookback = int(lookback)
+     for i in range(lookback, n):
+-        ret = float(np.mean(np.log(closes[i - lookback + 1 : i + 1])))
++        ret = float(np.log(closes[i] / closes[i - lookback]))
+         out[i] = bt.Signal(date=i + 1, weight=1.0 if ret > 0 else -1.0)
+     return out
+ 
+@@ -229,9 +239,17 @@ def main():
+                   .format(verdict_status))
+ 
+     # Perturbation recomputation (fresh walk_forward loop per param set)
+-    print("\n=== Perturbation recomputation (3 / 5 / 10 lookback) ===")
++    # REPAIR NOTE (agent 06, R-007): the check's grid is
++    # parameter_grid_around(5, multipliers=(0.5, 1.0, 2.0)) = {2.5, 5, 10}
++    # (signals cast to int, so 2.5 -> 2). This verifier previously
++    # hard-coded {3, 5, 10}; under the defective constant-long definition
++    # both grids coincided, masking the discrepancy. Read the published
++    # param sets from the artifact so the independent path evaluates
++    # exactly the parameter sets the check ran.
++    print("\n=== Perturbation recomputation (lookback sweep from artifact) ===")
+     bars = bt.generate_bars(600, seed=SEED)
+-    grid = [{"lookback": 3}, {"lookback": 5}, {"lookback": 10}]
++    grid = [{"lookback": float(dict(ps)["lookback"])}
++            for ps in artifact["perturbation"]["param_sets"]]
+     recomputed = []
+     for params in grid:
+         signals = momentum_signals(bars.closes_array(), params["lookback"])
+diff --git a/state/LEARNING_STATE.md b/state/LEARNING_STATE.md
+index 2b7bae0b..dfca05cd 100644
+--- a/state/LEARNING_STATE.md
++++ b/state/LEARNING_STATE.md
+@@ -8,9 +8,9 @@ This is the compact durable learning layer for the autonomous quantitative-resea
+ - **Strategy Delta:** Make frontier-first research selection explicit: choose the highest-value unresolved hypothesis/frontier cell before starting substantial work, and record one process-level search change per substantive activation.
+ - **Expected Effect:** Fewer equivalent experiments and more information gained per unit of worker time.
+ - **Anti-gaming Constraint:** Do not tune to OOS results or treat experiment count, positive results, runtime, or commits as learning. Prefer reliable negative conclusions.
+-- **Observed Effect:** The frontier-first contract is now operative and demonstrated across four new-signal-class cells: activation 37263008074 selected the DEFERRED short-horizon return-reversal cell, executed it with a complete test + independent-verifier pair, and closed it FALSIFIED; this activation (37304873966) selected the next deferred cell (cross-sectional relative strength), executed it end-to-end (manifest, preflight, leakage, regime gate, concentration gate, perturbation sweep), repaired four implementation defects found during execution (off-by-one in synthetic spread loops, missing export, engine-path warmup/compounding mismatch fixed via per-fold constant-share signals, and three sweep/determinism bugs), and closed it FALSIFIED; the following activation (37314710995) selected the next deferred cell (volatility targeting), executed it end-to-end through the same regime + concentration + perturbation-sweep gates with an engine-path cross-check and an independent verifier, wrote check + verifier cleanly with no execution-time defects, and closed it FALSIFIED with uniformly negative figures; activation 37318950814 selected the next deferred cell (momentum: go LONG the previous N-day return), executed it end-to-end (manifest, preflight, leakage, regime gate + 10-asset sweep, synthetic sweep, determinism) and independently verified it (fresh `walk_forward` recomputation MATCH on all per-asset/universe medians and verdicts), closing it SUPPORTED with a REGIME_STABLE positive edge in 7/10 of the universe; and the current activation (37361000967) extended the momentum cell with a real-data lookback sweep (lookback 3 / 5 / 10) across all 10 collected tickers through the walk-forward regime-stability gate with a matched coin-flip null, verified the artifact through three independent gates (fresh `walk_forward` + `noise_benchmark` recomputation MATCH on AMZN/JPM; lookback-5 column cross-consistency vs the prior `momentum_results.json` MATCH on all 10 tickers; robustness verdicts re-derived from the artifact reproduce for all assets), found the lookback=5 edge is lookback-robust for 6/10 assets and 0/10 lookback-sensitive, and admitted momentum to the evidence base as candidate positive evidence.
+-- **Decision: RETAIN (verified)** — the frontier-first selection produced a clean ordering (MA crossover -> reversal -> CSRS -> volatility targeting -> momentum), each cell closed with a decisive verdict and no equivalent re-tests; three cells closed FALSIFIED (negative evidence, as expected) but the momentum cell closed SUPPORTED with a genuine positive edge that survived the regime gate, the independent-verification gate, and a post-hoc engine-asymmetry investigation (the apparent reversal/momentum magnitude asymmetry was shown to be an engine warmup+train compounding artifact that understates rather than fakes the momentum edge); the current activation (37361000967) then tested the remaining lookback-robustness question on REAL data and found the edge persists across lookback 3/5/10 for 6/10 assets with 0 lookback-sensitive cases, this activation (current) completed the momentum-boundary review: the cross-sectional-momentum artifact (lookback 63) reproduced exactly via an independent engine walk-forward + coin-flip null path (post-repair verifier: all recomputations MATCH, including baseline null -0.013), verdict FALSIFIED (CONSISTENT_WITH_NOISE; 9/10 sub-universes CONSISTENT_WITH_NOISE, 1/10 REGIME_DEPENDENT (JNJ, dispersion > 2x null), 1/10 REGIME_STABLE (XOM, small positive stable edge); full-universe spread median +0.002 within null tol +0.0305, concentration NO_EDGE, perturbation sweep CONSISTENT_WITH_NOISE). The frontier-first delta remains RETAIN (verified): both momentum boundary cells were tested once, decisively, and independently, with no equivalent re-tests.
+-- **Next:** momentum boundary + 20-day breakout continuation cell closed on this universe: short-horizon per-asset momentum (lookback 3-5) admitted as candidate positive evidence; the genuinely new breakout signal class (long on 20-day-high breakout) was tested and closed FALSIFIED (noise-like in 7/10 assets; small, non-lookback-robust positive REGIME_STABLE verdicts only for AAPL, TSLA, NVDA). No new-signal-class frontier cell remains; the next decision-relevant qualification of the qualified momentum evidence is a conservative transaction-cost sensitivity test (fixed cost model, lookback 3/5/10, matched null). A fresh activation should run that cost test through the gate stack with an a-priori cost-robustness prediction.
++- **Observed Effect:** The frontier-first contract is now operative and demonstrated across four new-signal-class cells: activation 37263008074 selected the DEFERRED short-horizon return-reversal cell, executed it with a complete test + independent-verifier pair, and closed it FALSIFIED; this activation (37304873966) selected the next deferred cell (cross-sectional relative strength), executed it end-to-end (manifest, preflight, leakage, regime gate, concentration gate, perturbation sweep), repaired four implementation defects found during execution (off-by-one in synthetic spread loops, missing export, engine-path warmup/compounding mismatch fixed via per-fold constant-share signals, and three sweep/determinism bugs), and closed it FALSIFIED; the following activation (37314710995) selected the next deferred cell (volatility targeting), executed it end-to-end through the same regime + concentration + perturbation-sweep gates with an engine-path cross-check and an independent verifier, wrote check + verifier cleanly with no execution-time defects, and closed it FALSIFIED with uniformly negative figures; activation 37318950814 selected the next deferred cell (momentum: go LONG the previous N-day return), executed it end-to-end (manifest, preflight, leakage, regime gate + 10-asset sweep, synthetic sweep, determinism) and independently verified it (fresh `walk_forward` recomputation MATCH on all per-asset/universe medians and verdicts), closing it SUPPORTED with a REGIME_STABLE positive edge in 7/10 of the universe (UPDATE 49059323914 agent 06/R-007: that SUPPORTED verdict was generated under the defective constant-long definition and is INVALIDATED history; both corrected H=1 cells re-derived terminally as NO EDGE); and the current activation (37361000967) extended the momentum cell with a real-data lookback sweep (lookback 3 / 5 / 10) across all 10 collected tickers through the walk-forward regime-stability gate with a matched coin-flip null, verified the artifact through three independent gates (fresh `walk_forward` + `noise_benchmark` recomputation MATCH on AMZN/JPM; lookback-5 column cross-consistency vs the prior `momentum_results.json` MATCH on all 10 tickers; robustness verdicts re-derived from the artifact reproduce for all assets), found the lookback=5 edge is lookback-robust for 6/10 assets and 0/10 lookback-sensitive, and admitted momentum to the evidence base as candidate positive evidence.
++- **Decision: RETAIN (verified)** — the frontier-first selection produced a clean ordering (MA crossover -> reversal -> CSRS -> volatility targeting -> momentum), each cell closed with a decisive verdict and no equivalent re-tests; three cells closed FALSIFIED (negative evidence, as expected) but the momentum cell closed SUPPORTED with a genuine positive edge that survived the regime gate, the independent-verification gate, and a post-hoc engine-asymmetry investigation (the apparent reversal/momentum magnitude asymmetry was shown to be an engine warmup+train compounding artifact that understates rather than fakes the momentum edge); the current activation (37361000967) then tested the remaining lookback-robustness question on REAL data and found the edge persists across lookback 3/5/10 for 6/10 assets with 0 lookback-sensitive cases, this activation (current) completed the momentum-boundary review: the cross-sectional-momentum artifact (lookback 63) reproduced exactly via an independent engine walk-forward + coin-flip null path (post-repair verifier: all recomputations MATCH, including baseline null -0.013), verdict FALSIFIED (CONSISTENT_WITH_NOISE; 9/10 sub-universes CONSISTENT_WITH_NOISE, 1/10 REGIME_DEPENDENT (JNJ, dispersion > 2x null), 1/10 REGIME_STABLE (XOM, small positive stable edge); full-universe spread median +0.0305, concentration NO_EDGE, perturbation sweep CONSISTENT_WITH_NOISE). The frontier-first delta remains RETAIN (verified): both momentum boundary cells were tested once, decisively, and independently, with no equivalent re-tests. UPDATE (49059323914 agent 06, R-007): the momentum SUPPORTED verdict above is INVALIDATED history (defective constant-long definition); under the corrected definition BOTH the momentum and reversal H=1 cells earn no edge (0/10 uniformly-positive REGIME_STABLE edges each), terminally classified with independent-verifier MATCH and 168/168 tests passing. The frontier-first delta remains RETAIN: the re-derivation was selected frontier-first, its execution audited two more instances of the defective-signal lineage (in both verifiers) before any verdict was recorded, and the negative evidence is preserved with full invalidation lineage. NOTE: an earlier sentence claiming the momentum cell closed SUPPORTED "with a genuine positive edge" is preserved as historical narrative of the pre-invalidation record; read the UPDATE above as the current evidence status.
++- **Next:** R-007 (campaign run 49059323914, agent 06) has now re-derived BOTH corrected-definition H=1 cells through the full gate stack (manifest, preflight, leakage, regime gate, independent verifier, determinism, regression suite 168/168) and classified them terminally: corrected momentum (lookback 5, hold 1) = NO EDGE (0/10 uniformly-positive REGIME_STABLE edges; CONSISTENT_WITH_NOISE=6, REGIME_STABLE=3 mixed-sign, REGIME_DEPENDENT=1) and corrected reversal (sign-flip control) = NO EDGE (0/10; CONSISTENT_WITH_NOISE=4, REGIME_STABLE=3 mixed-sign, REGIME_DEPENDENT=3). Candidate fields of the corrected momentum artifact reproduce the R-002 artifact's H=1 column exactly on all 10 assets (diag_r007_crosscheck_agent06.py; null-draw divergence documented there — coin-flip draws depend on the noise_benchmark call shape/RNG stream position; one R-002 verdict, NVDA at H=1, flips solely on that null draw). The prior momentum admission and reversal FALSIFIED figures remain invalidated history (pre-repair artifacts preserved as *_invalidated_r002.json); the corrected artifacts replace them. Queue consequences unchanged: R-003 and R-005 presuppose a qualified effect that does not exist under either definition and should be closed/re-scoped by the controller (R-008); R-006's cost-grid re-run remains presupposition-invalid. Next bounded action: select the next frontier cell from the open queue (controller/slot-07 decision) — no corrected-definition momentum/reversal re-derivation remains open.
+ 
+ ## Research frontier
+ 
+@@ -24,10 +24,10 @@ This is the compact durable learning layer for the autonomous quantitative-resea
+ | Turbulent-only MA filter (signals active only in turbulent segments) rescues the edge | FALSIFIED | Still REGIME_DEPENDENT (AMZN dispersion +0.086 unchanged; JPM +0.045 vs 9x the null) | None |
+ | Regime-adaptive MA (fast 10/30 in turbulent, standard 20/60 in calm) rescues a REGIME_STABLE edge | FALSIFIED (activation 37260572520) | AMZN -> CONSISTENT_WITH_NOISE (edge killed); JPM -> REGIME_DEPENDENT (+0.034); universe: CWN=5, REGIME_STABLE=4, REGIME_DEPENDENT=1 (JPM); independently recomputed via fresh `walk_forward` path — all six figures MATCH to 3 decimals | None |
+ | A past-only volatility classifier can separate the 2009-2013 "good" turbulent regime from the 2022-2026 "bad" turbulent regime | FALSIFIED | Both periods carry the identical "turbulent" label; a volatility-based timing rule cannot harvest the 2009-2013 edge | Defer: requires richer regime features (cross-sectional, macro, liquidity) |
+-| Short-horizon return reversal (mean-reversion signal) on collected data | FALSIFIED (executed, 37263008074) | Mechanical 1-day reversal bet (short the previous 5-day return): negative median walk-forward log returns in every segment of all 10 collected assets; perturbation sweep (lookback 3/5/10) flat on the coin-flip null ([0.003, 0.003, 0.003] vs -0.001); universe verdict counts CONSISTENT_WITH_NOISE=0/REGIME_STABLE=6/REGIME_DEPENDENT=4 with no positive edge anywhere; independently recomputed and deterministic. Verdict recorded in state/STATE.md. | None — cell closed FALSIFIED |
++| Short-horizon return reversal (mean-reversion signal) on collected data | FALSIFIED as a positive edge under the CORRECTED definition (R-007, 49059323914 agent 06; prior executed verdict INVALIDATED by agent 04, signal-definition defect) | Mechanical 1-day reversal bet (short the previous 5-day return, corrected log-return definition): NEW corrected run through the full gate stack (manifest 10/10, preflight 57 checks, leakage PASS, regime gate, independent verifier MATCH, determinism) shows NO EDGE: uniformly-positive REGIME_STABLE edges = 0/10; verdicts CONSISTENT_WITH_NOISE=4, REGIME_STABLE=3 (all mixed-sign medians), REGIME_DEPENDENT=3, REGIME_STABLE_LOSS=0; medians: AAPL [-0.237, -0.033, +0.035, -0.058], MSFT [+0.033, +0.026], GOOGL [-0.060, +0.013, +0.026], AMZN [+0.041, -0.003, -0.052], META [+0.049, +0.029, -0.037], NVDA [+0.022, -0.120, -0.134], TSLA [+0.093, -0.027, -0.070], JPM [+0.038, -0.021, -0.057], JNJ [+0.012, -0.012], XOM [+0.009, -0.002]; synthetic sweep baseline -0.013 vs null -0.001 within tolerance. INVALIDATED HISTORY (37263008074, under the defective `mean(log(price))` constant-short construction): "negative medians in every segment of every asset" described an always-on short, NOT the directional reversal bet. The corrected artifact `state/check_artifacts/mean_reversion_results.json` replaces the invalidated verdict; pre-repair artifact preserved as `mean_reversion_results_invalidated_r002.json`. Verdict recorded in state/STATE.md. | None — cell closed (terminal corrected verdict: no edge in either direction of the 5-day bet) |
+ | Cross-sectional relative strength (long top-3 / short bottom-3 by 20-day lookback return, rank-based) on collected data | FALSIFIED (executed, 37304873966) | Full universe: segment medians calm -0.027, turbulent -0.013 vs null -0.067 / +0.017; CONSISTENT_WITH_NOISE (dispersion +0.010 vs null +0.059, < 2x); per-asset drop-one: CWN=9, REGIME_STABLE=1 (NVDA, negative medians, not an edge), REGIME_DEPENDENT=0; concentration NO_EDGE (median -0.013 within null tol +0.030); synthetic sweep baseline -0.001 vs null +0.009 within fixed 0.05, sweep-level CONSISTENT_WITH_NOISE; engine-path cross-check MATCH on every fold, determinism r1==r2 across two full runs. | None — cell closed FALSIFIED |
+ | Volatility targeting (vol-normalized sizing / long low-vol short high-vol) on collected data | FALSIFIED (executed, 37314710995) | Full-universe spread median -0.084: every segment of every asset shows a negative median walk-forward log return; regime gate medians calm -0.081, turbulent -0.056 vs null calm +0.017, turbulent +0.074; REGIME_STABLE describes stability of *losses* (dispersion +0.018 < 2x null +0.040), not an edge; per-sub-universe verdicts CONSISTENT_WITH_NOISE=1 (TSLA, both segments negative), REGIME_STABLE=9 (uniformly negative), REGIME_DEPENDENT=0 — no positive edge anywhere; synthetic sweep CONSISTENT_WITH_NOISE (baseline +0.001 vs null -0.002, within sample-calibrated tol +0.007); engine-path cross-check MATCH on every segment, determinism r1==r2 across two full runs; independently recomputed and MATCH | None — cell closed FALSIFIED |
+-| Momentum (long the previous 5-day return, hold 1 day, daily rebalance) on collected data |
++| Momentum (long the previous 5-day return, hold 1 day, daily rebalance) on collected data | FALSIFIED as a positive edge under the CORRECTED definition (R-007, 49059323914 agent 06; prior admission INVALIDATED by agent 04, signal-definition defect) | NEW corrected run through the full gate stack (manifest 10/10, preflight 57 checks, leakage PASS, regime gate, independent verifier MATCH, determinism): NO EDGE — uniformly-positive REGIME_STABLE edges = 0/10; verdicts CONSISTENT_WITH_NOISE=6, REGIME_STABLE=3 (mixed-sign: AAPL [+0.085, +0.035, -0.037, +0.054], META [-0.129, -0.041, +0.047], NVDA [-0.024, +0.092, +0.063]), REGIME_DEPENDENT=1 (TSLA [-0.254, +0.019, +0.049]); CONSISTENT_WITH_NOISE: MSFT [-0.041, -0.030], GOOGL [+0.045, -0.011, -0.027], AMZN [-0.050, +0.005, +0.046], JPM [-0.039, +0.028, +0.028], JNJ [-0.011, +0.016], XOM [-0.008, +0.001]; synthetic sweep (lookback 2.5/5/10) baseline +0.013 vs null -0.001 within tolerance. Candidate fields reproduce the R-002 H=1 column exactly on all 10 assets (diag_r007_crosscheck_agent06.py; null-draw divergence documented there). INVALIDATED HISTORY (37318950814 admission, 7/10 REGIME_STABLE with uniformly positive medians): generated under the defective constant-long definition and is NOT evidence for directional momentum; the lookback-sweep, longer-horizon, horizon-gap, and cost-sensitivity qualifications of that admission fall with it. Corrected artifact `state/check_artifacts/momentum_results.json` replaces the admission; pre-repair artifact preserved as `momentum_results_invalidated_r002.json`. | None — cell closed (terminal corrected verdict: 5-day direction bet has no edge in either sign) |
+ | Momentum: longer-horizon generalization (lookback 20 / 60) | TESTED (activation 37394344201, 2026-10-06) | Lookback-5 momentum (7/10 REGIME_STABLE) was admitted as candidate positive evidence. A longer-horizon sweep (lookback 20 and 60) was executed with three independent paths: (1) `momentum_longer_horizon.py` -- lookback-20 REGIME_STABLE=6 / lookback-60 REGIME_STABLE=4 across the 10-asset universe; horizon-robustness ROBUST=3 (AAPL, AMZN, JPM), SENSITIVE=3 (GOOGL, META, TSLA), NO_EDGE=4 (MSFT, NVDA, JNJ, XOM); determinism r1==r2. (2) `verify_momentum_longer_horizon.py` -- Gate 1 fresh walk_forward + noise_benchmark recomputation of AMZN/JPM MATCH; Gate 2 fresh medians/nulls for all 10 assets + regenerated regime/horizon verdicts MATCH; Gate 3 determinism identical. (3) `momentum_horizon_gap_analysis.py` -- null-dispersion-robust recharacterization (independent fresh path): candidate per-segment medians are IDENTICAL across lookback 20 and 60 for all 10 assets; every asset keeps positive candidate-vs-null gaps in all segments at both lookbacks (2/3 segments for NVDA); determinism identical. Key finding: the apparent 60-day verdict "degradation" (4/10 REGIME_STABLE at 60 vs 6/10 at 20) is entirely a coin-flip-null dispersion artifact -- the null dispersion varies wildly with lookback (e.g. TSLA 0.603 -> 0.013, GOOGL 0.034 -> 0.006, NVDA 0.022 -> 0.132) rather than an edge decay; the momentum edge is horizon-stable in magnitude. Decision: the momentum cell (lookback 5) remains ADMITTED AS CANDIDATE POSITIVE EVIDENCE, now qualified: the edge generalizes to the 60-day horizon in magnitude; the regime-stability verdict at 60-day is reported as null-dispersion-sensitive. | None -- cell closed TESTED; momentum admission now qualified with the horizon finding. |
+  ADMITTED AS CANDIDATE POSITIVE EVIDENCE (executed 37318950814; lookback-sweep verification 37361000967) | Mechanical 1-day-ahead bet LONG the previous 5-day return: uniformly POSITIVE segment medians in 7/10 assets and REGIME_STABLE (regime-stable across blocks): AAPL [+0.071, +0.054, +0.092, +0.069], MSFT [+0.052, +0.072], GOOGL [+0.069, +0.071, +0.101], AMZN [+0.065, +0.076, +0.077], META [+0.073, +0.067, +0.042], NVDA [-0.038, +0.013, +0.100], TSLA [+0.132, +0.016, +0.107]; 2/10 CONSISTENT_WITH_NOISE (JNJ [+0.050, +0.046], XOM [+0.018, +0.037] — small positive, at the noise threshold); 1/10 REGIME_DEPENDENT (JPM [+0.113, +0.044, +0.083], dispersion +0.028 > 2x null +0.012). The result is the exact opposite of the falsified reversal class (reversal lost everywhere; momentum wins 7/10), internally consistent with a genuine short-horizon positive return autocorrelation (documented momentum anomaly). Independent verifier MATCH on all per-asset/universe medians and verdicts; determinism asserted; 134/134 regression tests pass. Lookback-sweep verification (37361000967): real-data lookback sweep 3/5/10 across all 10 collected tickers through the walk-forward regime-stability gate with a matched coin-flip null; the lookback=5 medians/nulls/verdicts reproduce the 37318950814 artifact exactly (cross-consistency gate); fresh walk_forward + noise_benchmark recomputation MATCH on AMZN/JPM; robustness verdicts re-derived from the artifact reproduce for all assets; determinism identical. Outcome: 6/10 assets lookback-ROBUST (positive REGIME_STABLE edge at >=2 lookbacks; MSFT/GOOGL/AMZN/META/TSLA at all three lookbacks), 0/10 lookback-SENSITIVE, 4/10 NO_EDGE. The NO_EDGE group = NVDA (uniformly negative medians across lookbacks, stable losses), JPM (REGIME_DEPENDENT but no robust positive edge), JNJ/XOM (small positives within the noise band). The remaining UNVERIFIED gap — real-data lookback parameter sensitivity — is closed: the momentum edge is not a single-point lookback optimum. Gates passed: leakage, regime-stability, independent-verification, determinism, real-data lookback-robustness. Caveats stand: the edge is short-horizon and mechanical; 3/10 assets show no robust edge; the synthetic generator has no momentum structure so it cannot test momentum robustness. | Tested (37394344201): the momentum edge generalizes to lookback 20 and 60 in magnitude; the 60-day regime-stability verdicts are reported as null-dispersion-sensitive rather than indicating an edge decay. Cell closed TESTED. |
+ 
+@@ -58,6 +58,9 @@ Prefer the highest-value unresolved frontier cell over repeating an equivalent e
+ | 37394344201 (2026-10-06) | Execute the longer-horizon momentum frontier cell (lookback 20/60) through the same regime + independent-verification gates; then a null-dispersion-robust gap recharacterization | VERIFIED: (1) `momentum_longer_horizon.py` executed end-to-end (manifest 10/10 OK, PREFLIGHT PASSED, leakage PASS on AMZN/JPM): lookback-20 verdict counts REGIME_STABLE=6 / lookback-60 REGIME_STABLE=4; horizon-robustness ROBUST=3, SENSITIVE=3, NO_EDGE=4; determinism r1==r2; artifact written. (2) `verify_momentum_longer_horizon.py` executed: Gate 1 fresh walk_forward + noise_benchmark (AMZN/JPM lookbacks 20/60) MATCH; Gate 2 fresh medians/nulls for all 10 assets + regenerated regime/horizon verdicts MATCH; Gate 3 determinism identical. (3) `momentum_horizon_gap_analysis.py` executed: independent gap recharacterization -- candidate medians identical across lookbacks for all 10 assets, positive gaps in all segments at both horizons for every asset (2/3 for NVDA); determinism identical. 134/134 regression tests pass. Key finding: the momentum edge is horizon-stable in magnitude; the regime-stability verdicts at 60-day are null-dispersion-sensitive, not evidence of edge decay. | A positive candidate admission (lookback 5) is now qualified and strengthened by the horizon sweep: short-horizon momentum survives at the 60-day horizon in magnitude, and the framework's regime-stability verdict at longer lookbacks is reported with a null-dispersion caveat. Frontier-first selection operated correctly and closed the cell with a decisive, independently-verified nuanced verdict. | RETAIN (frontier-first delta demonstrated a fifth time: right cell selected, executed through the full gate stack, and closed with a decisive, independently-verified nuanced verdict) |
+ | 37414038601 (2026-10-06) | Execute the 20-day breakout continuation frontier cell (a genuinely new signal class: long when the close exceeds the highest close of the preceding 20 trading days; hold 1 day; daily rebalance) on the collected universe through the full gate stack | VERIFIED: check ran end-to-end (manifest 10/10 OK, preflight PASSED, leakage PASS on AMZN/JPM + equity-fill audit, regime-stability gate across all 10 tickers with a matched coin-flip null, bounded lookback sensitivity {5, 10, 20}, determinism r1==r2); independent verifier executed — Gate 1 (AMZN/JPM fresh walk_forward + noise_benchmark, lookbacks 5/10/20) MATCH, Gate 2 (all-asset fresh medians/nulls + regenerated regime/sensitivity verdicts from unrounded values) MATCH, Gate 3 determinism identical; 161/161 regression tests pass (156 existing + 5 new `breakout_signals` unit tests); new framework function `regime_stability.py::breakout_signals` and its export verified. Verdict: FALSIFIED — the breakout filter produces no robust edge: lookback-5 REGIME_STABLE=3 / CONSISTENT_WITH_NOISE=7, lookback-10 REGIME_STABLE=1 / CONSISTENT_WITH_NOISE=8 / REGIME_DEPENDENT=1, lookback-20 (canonical) REGIME_STABLE=1 / CONSISTENT_WITH_NOISE=9; sensitivity verdicts ROBUST=1 (TSLA, edges at lookbacks 5 and 20), SENSITIVE=2 (AAPL @5, NVDA @10), NO_EDGE=7. The small positive verdicts (AAPL @5, TSLA @5/@20, NVDA @10) are absent from the momentum-asset list (MSFT/GOOGL/AMZN/META show NO_EDGE) and are non-lookback-robust. The result matches the a-priori prediction (noise-like in most assets; small positive verdicts only among momentum assets) and closes the genuinely-new-signal-class frontier cell as FALSIFIED. | One genuinely new signal class tested and decisively closed (FALSIFIED) with full independent verification; frontier-first selection operated correctly a sixth time | RETAIN (frontier-first delta demonstrated: right cell selected, executed through the full gate stack, and closed with a decisive, independently-verified verdict) |
+ 
++| 49059323914 agent 04 (R-002 holding-period sensitivity) | Execute the predeclared hold-grid test on lookback-5 momentum; during execution, audit the signal definition and repair defects before recording results | VERIFIED (corrected-definition run): manifest 10/10 OK, preflight PASSED, leakage PASS, determinism r1==r2; independent verifier Gate 1 (AMZN/JPM x holds) MATCH, Gate 2 (all 10 assets x 4 holds) MATCH, Gate 3 H=1 identity MATCH, Gate 4 classification re-derived MATCH; 168/168 tests pass. FINDING: framework `momentum_signals`/`mean_reversion_signals` computed `mean(log(price))` (constant-long/short on 4460/4465 bars), repaired to the lookback log-return `log(closes[i]/closes[i-lookback])`; a `stress_segments` segment-rebuild wiring defect (per-segment parameter_sweep restarts warmup/hold phase) was found by the verifier and repaired to full-series-then-sliced. Result under corrected definition: HORIZON_DESTROYED (edge counts {1:0,2:0,3:0,5:0}); prior momentum admission + reversal falsification INVALIDATED as evidence for the directional signals. | The temporal-robustness question is answered in the strongest possible form: under the corrected definition there is no qualified effect at any hold, so the single-point-timing-artifact concern is moot -- the prior admission was a signal-definition artifact. Downstream tasks presupposing the admission (R-003 volatility gate, R-005 sizing) lose their premise and should be re-scoped or closed by the controller. | RETAIN (frontier-first delta demonstrated a seventh time: right cell selected; execution-time audit caught a load-bearing framework defect that the independent verifier confirmed; negative/invalidation evidence preserved) |
++| 49059323914 agent 06 (R-007 corrected-definition H=1 re-derivation) | Re-run the two invalidated cells (corrected momentum H=1 + corrected reversal sign-flip control) through the full gate stack with repaired independent verifiers; record terminal verdicts | VERIFIED: both checks ran end-to-end under the corrected log-return definition (manifest 10/10 OK, preflight PASSED 57 checks, leakage PASS AMZN/JPM, determinism r1==r2); both verifiers MATCH on all per-asset/universe/perturbation recomputations (their own signal implementations repaired from the defective level form, and their synthetic-sweep grids aligned to the published {2.5,5,10} param sets — a discrepancy the level defect had masked); 168/168 regression tests pass post-change. Terminal verdicts: corrected momentum NO EDGE (0/10 uniformly-positive REGIME_STABLE edges); corrected reversal NO EDGE (0/10) — the 5-day direction bet has no edge in either sign. Candidate fields reproduce the R-002 H=1 column on all 10 assets (diag_r007_crosscheck_agent06.py). | The re-derivation the R-002 invalidation required is complete and durable: both cells closed terminally with independently verified negative verdicts; no corrected-definition momentum/reversal admission can be built on either signal; downstream R-003/R-005/R-006 premises confirmed absent. | RETAIN (frontier-first delta demonstrated an eighth time: right cell selected; execution-time audit caught two more instances of the same defective-signal lineage in the verifiers and repaired them before any verdict was recorded; negative evidence preserved with invalidation lineage) |
++
+ ## Learning rules
+ 
+ 1. One substantive activation should normally choose one primary strategy delta.
+diff --git a/state/STATE.md b/state/STATE.md
+index d53ebb88..e5657b36 100644
+--- a/state/STATE.md
++++ b/state/STATE.md
+@@ -1513,6 +1513,182 @@ edge.)
+ 
+ ---
+ 
++## Current activation (corrected-definition H=1 momentum + reversal re-derivation — campaign R-007, 49059323914 agent 06)
++
++Re-ran the two invalidated H=1 cells under the corrected signal definition
++(R-002 repair: `log(closes[i]/closes[i-lookback])` sign, not `mean(log(price))`)
++through the full gate stack. Checks `research/checks/momentum.py` and
++`research/checks/mean_reversion.py` re-run against the repaired framework
++signals; independent verifiers `research/checks/verify_momentum.py` and
++`research/checks/verify_mean_reversion.py` had their own signal implementations
++repaired from the same defective level form to the corrected log-return form
++(REPAIR NOTEs in both verifiers) and their synthetic-sweep grids aligned to the
++artifacts' published param sets ({2.5,5,10} from `parameter_grid_around`, not the
++hard-coded {3,5,10} — the level defect had masked this). Pre-repair artifacts
++preserved as `state/check_artifacts/momentum_results_invalidated_r002.json` and
++`state/check_artifacts/mean_reversion_results_invalidated_r002.json`; corrected
++artifacts written to `momentum_results.json` / `mean_reversion_results.json`.
++Manifest 10/10 OK, preflight PASSED (57 checks), leakage PASS (AMZN/JPM),
++determinism r1==r2 in both checks; both verifiers report MATCH on all per-asset,
++universe, and perturbation recomputations; regression suite 168/168 pass
++(post-change). Cross-check diagnostic `diag_r007_crosscheck_agent06.py`:
++corrected momentum candidate fields (medians, segments, candidate dispersion)
++reproduce the R-002 artifact's H=1 column exactly on all 10 assets; reversal is
++the exact sign-flip of momentum on every bar (AMZN/JPM/AAPL verified).
++
++**Momentum verdict (corrected H=1, lookback 5): NO EDGE — CONSISTENT_WITH_NOISE
++in 6/10, REGIME_STABLE=3, REGIME_DEPENDENT=1; uniformly-positive REGIME_STABLE
++edges = 0/10.** Per-asset candidate medians (segments):
++AAPL [+0.085, +0.035, -0.037, +0.054] (4 segments) REGIME_STABLE with mixed sign;
++META [-0.129, -0.041, +0.047] and NVDA [-0.024, +0.092, +0.063] REGIME_STABLE with
++mixed sign; TSLA [-0.254, +0.019, +0.049] REGIME_DEPENDENT.
++CONSISTENT_WITH_NOISE: MSFT [-0.041, -0.030], GOOGL [+0.045, -0.011, -0.027],
++AMZN [-0.050, +0.005, +0.046], JPM [-0.039, +0.028, +0.028],
++JNJ [-0.011, +0.016], XOM [-0.008, +0.001]. AMZN/JPM per-asset runs
++(momentum vs base MA(20/60)): AMZN momentum CONSISTENT_WITH_NOISE
++[-0.050, +0.005, +0.046] vs base_ma REGIME_DEPENDENT [0.046, 0.001, -0.154];
++JPM momentum CONSISTENT_WITH_NOISE [-0.039, +0.028, +0.028] vs base_ma
++REGIME_DEPENDENT [0.109, -0.006, 0.033]. Synthetic perturbation sweep (lookback
++2.5/5/10): medians [0.018, 0.013, 0.006], baseline +0.013 vs null -0.001, within
++tolerance. The prior admission (7/10 REGIME_STABLE) is replaced: under the
++directional definition the 5-day momentum bet earns no reproducible edge on
++this universe.
++
++**Reversal verdict (corrected H=1, lookback 5, sign-flip control):
++NO EDGE — CONSISTENT_WITH_NOISE=4, REGIME_DEPENDENT=3, REGIME_STABLE=3
++(all mixed-sign medians; uniformly-positive edges = 0/10; no negative-edge
++population either — verdict REGIME_STABLE_LOSS=0).** Per-asset candidate medians:
++AAPL [-0.237, -0.033, +0.035, -0.058] REGIME_DEPENDENT; NVDA
++[+0.022, -0.120, -0.134] REGIME_STABLE mixed-sign; GOOGL [-0.060, +0.013, +0.026]
++and AMZN [+0.041, -0.003, -0.052] REGIME_STABLE mixed-sign; TSLA
++[+0.093, -0.027, -0.070] and JPM [+0.038, -0.021, -0.057] REGIME_DEPENDENT;
++CONSISTENT_WITH_NOISE: MSFT [+0.033, +0.026], META [+0.049, +0.029, -0.037],
++JNJ [+0.012, -0.012], XOM [+0.009, -0.002]. Synthetic sweep: baseline -0.013 vs
++null -0.001, within tolerance. The prior "uniformly negative in every segment of
++every asset" FALSIFIED figure is replaced: corrected reversal is noise-like,
++not a systematic loser.
++
++**Terminal verdicts (both cells): FALSIFIED as positive edges** — and, more
++strongly, the direction bet itself shows no edge in either sign. Metadata
++observation: verdict labels in both artifacts (REGIME_STABLE on mixed-sign
++medians) must be read alongside the medians (per the STATE.md methodology
++observation); the edge predicate used here is REGIME_STABLE with uniformly
++positive medians, which neither signal satisfies anywhere. Null-draw
++divergence between this run and the R-002 artifact is documented in the
++cross-check diagnostic (coin-flip draws depend on the noise_benchmark call
++shape/RNG stream position; candidate fields MATCH on all 10 assets).
++
++---
++
++## Current activation (momentum cost-sensitivity stress test — campaign R-001, 49059323914)
++
++Ran the predeclared bounded cost-sensitivity check for the admitted
++candidate positive evidence (short-horizon momentum): lookbacks 3/5/10 x
++cost multipliers {0, 1, 2, 5} of the repository realistic cost model
++(commission $2.0/trade + $0.003/share, slippage 2.0c/share + 5bps;
++`examples/ma_crossover.py:63-70`) on the collected 10-asset universe through
++the same walk-forward regime-stability gate, with the coin-flip null run
++under the SAME cost config (matched null). New files:
++`research/checks/momentum_cost_sensitivity.py` and independent verifier
++`research/checks/verify_momentum_cost_sensitivity.py`; artifact
++`state/check_artifacts/momentum_cost_sensitivity_results.json`. Manifest
++10/10 OK, preflight PASSED, leakage PASS (AMZN/JPM, 1x costs), determinism
++r1==r2. Classification rule (predeclared): edge at a cost level = REGIME_STABLE
++with uniformly positive segment medians; asset COST_ROBUST = edge at >=2
++lookbacks under BOTH 1x and 2x.
++
++Results: EDGE-asset counts by lookback at 1x: {3:6, 5:6, 10:6}; at 2x:
++{3:6, 5:6, 10:6}; at 5x: {3:7, 5:7, 10:7}. Per-asset cost verdicts:
++COST_ROBUST=6 (AAPL, MSFT, GOOGL, AMZN, META, TSLA — exactly the six prior
++zero-cost lookback-ROBUST assets), COST_SENSITIVE=1 (JPM: edge at 1x and 2x
++at exactly one lookback, 3/3 at 5x), COST_FRAGILE=3 (NVDA, JNJ, XOM: no edge
++at any cost level, as at zero cost). All six zero-cost ROBUST assets retain
++a positive edge at 1x and 2x on >=2 lookbacks; the universe classifies as
++**COST_ROBUST under the repository's realistic cost model**.
++
++Methodology observations (durable, recorded with the result):
++1. Candidate segment medians are nearly cost-invariant (e.g. AMZN
++   lookback-5 medians [0.065, 0.076, 0.077] at every level): the engine
++   sizes at constant notional (= initial capital) per fold, so per-fold
++   commission drag is ~$4-40 on $1e6 per trade (~0.001-0.01% of fold
++   notional), negligible against median fold log returns of 0.04-0.13.
++   Costs DO reach the candidate path: full-sample AMZN total return
++   declines monotonically (+5.5373 at 0x -> +5.4429 at 5x; verifier Gate 2).
++2. The engine adds slippage to the fill price for BOTH buys and sells
++   (`research/backtest/engine.py:154-167`), so slippage cancels on round
++   trips/position flips and only commissions bite. This is the
++   repository's existing cost model, used unchanged; a directionally
++   correct (adverse) slippage model would impose a larger drag and the
++   5x level here should not be read as "5x realistic market cost".
++3. The moving parts across cost levels are the NULL medians/dispersions
++   (the coin-flip null trades every bar and pays the same costs, so its
++   medians drift down with cost), which flips REGIME_DEPENDENT<->REGIME_STABLE
++   via the 2x-null-dispersion rule (MSFT, JPM candidate medians unmoved).
++   Cost classification is therefore driven by candidate-median survival,
++   not by null dispersion swings.
++
++Independent verification: Gate 1 fresh walk_forward + noise_benchmark
++recomputation (AMZN/JPM/JNJ/XOM x lookbacks 3/5/10 x costs 0/1/2/5)
++MATCH on all medians/nulls/segments/verdicts; Gate 2 cost-plumbing
++monotonicity MATCH; Gate 3 the 0x column exactly matches the prior
++`momentum_lookback_sweep_results.json` (30/30 cells); Gate 4 verdicts
++recommputed MATCH; determinism identical. Regression suite: 168/168 pass.
++
++Decision: the cost-robustness qualification on the momentum admission is
++closed under the repository's realistic cost model (1x) and a 2x stress.
++Caveat carried forward: the engine's symmetric-slippage convention means
++this is a commission-cost stress only; an adverse-slippage cost model is a
++separate framework change and was out of scope for this bounded task.
++
++## Current activation (momentum holding-period sensitivity + signal-definition repair — campaign R-002, 49059323914 agent 04)
++
++Executed the predeclared holding-period sensitivity for lookback-5 momentum
++(holds {1,2,3,5}, 10-asset universe, matched coin-flip null, walk-forward
++regime-stability gate): check `research/checks/momentum_hold_period_sensitivity.py`,
++independent verifier `research/checks/verify_momentum_hold_period_sensitivity.py`,
++artifact `state/check_artifacts/momentum_hold_period_sensitivity_results.json`.
++Manifest 10/10 OK, preflight PASSED, leakage PASS (AMZN/JPM turnover declines
++907x->454x with hold, as expected), determinism r1==r2. Independent verification:
++Gate 1 (AMZN/JPM fresh walk_forward + null) MATCH on all 8 cells; Gate 2 (all 10
++assets x 4 holds, fresh medians/nulls + regenerated verdicts) MATCH on all 40
++cells; Gate 3 H=1 identity MATCH; Gate 4 classification re-derived MATCH;
++determinism identical. Regression suite: 168/168 pass.
++
++CRITICAL FRAMEWORK FINDING (discovered during execution, repaired before the
++recorded run): `research/backtest/regime_stability.py::momentum_signals` and
++`mean_reversion_signals` computed `mean(log(price))` -- a price LEVEL, positive
++whenever price > 1 -- instead of the lookback log-return
++`log(closes[i]/closes[i-lookback])`. Empirically, the framework momentum signal
++was constant-long on 4460/4465 bars (short=0) and the "falsified" reversal class
++constant-short; the two "-0.99 correlation" classes were the same always-on
++construction with opposite signs. The documented definition (sign of the
++previous 5-day return) is now implemented in both functions. CONSEQUENCE: the
++prior momentum admission (candidate positive evidence, 7/10 REGIME_STABLE),
++its lookback/horizon/cost qualifications, and the reversal FALSIFIED verdict
++were all generated under the defective definition and are NOT valid evidence
++for the directional signals; they remain in the record as invalidated artifacts
++and must be re-derived under the corrected definition before admission. See
++`state/LEARNING_STATE.md` frontier rows for the invalidation notes.
++
++Corrected-definition holding-period result: NO positive edge at any hold
++(HORIZON_DESTROYED). Edge counts (REGIME_STABLE with uniformly positive
++medians) by hold: {1:0, 2:0, 3:0, 5:0}; all 10 assets NO_EDGE profile; the
++held-out H=1 replication itself shows 0 edges (hold-1 verdicts:
++REGIME_STABLE=2 assets with mixed-sign medians, CONSISTENT_WITH_NOISE=6,
++REGIME_DEPENDENT=2). The corrected short-horizon momentum bet earns nothing
++beyond the coin-flip null on this universe at any predeclared hold. The
++bounded task therefore closes: the qualified momentum effect does not survive
++holding-period variation because, under the corrected signal definition, there
++is no qualified effect to survive. (Classification threshold repaired
++pre-execution: the as-written `>=7` HORIZON_STABLE rule was unreachable --
++the H=1 uniformly-positive count under the prior definition was 6; recorded in
++the check docstring. A segment-rebuild wiring defect in the first corrected
++run -- `stress_segments`' `parameter_sweep` rebuilding signals on
++segment-local closes -- was repaired to the full-series-then-sliced
++construction and re-verified; see the check docstring.)
++
++---
++
+ ## Evidence standard
+ 
+ Synthetic data validates tooling only; it is not evidence that any
+diff --git a/state/campaign/task_queue.json b/state/campaign/task_queue.json
+index b06d4bfa..434c7ede 100644
+--- a/state/campaign/task_queue.json
++++ b/state/campaign/task_queue.json
+@@ -3,257 +3,448 @@
+   "selection_principle": "qualitative_evidence_backed_priority",
+   "tasks": [
+     {
+-      "task_id": "P-001",
+-      "role": "LEARNING_PROCESS",
+-      "status": "OPEN",
+-      "primary_question": "Does the current focused-task selector improve learning efficiency relative to the repository's prior opportunistic task choice?",
+       "bottleneck": "Prior activations had durable conclusions but task choice was opportunistic from a queue.",
+-      "objective": "Audit recent activation history and frontier decisions to determine whether explicit highest-value focused-task selection produces better information flow.",
+-      "scope": "Use LEARNING_STATE, STATE, activation records, and current controller state; produce one bounded process judgment.",
+-      "out_of_scope": "Do not redesign the controller architecture or add a numerical reward score.",
++      "complexity": "LOW",
+       "deliverable": "A durable process decision with evidence-backed examples from recent activations.",
+-      "success_criterion": "The assessment distinguishes a concrete selector advantage, no demonstrated advantage, or an unresolved result using actual durable evidence.",
+-      "stop_condition": "Stop once the selector decision is supported or the evidence is insufficient for a stronger conclusion.",
+-      "verification_requirement": "Controller-side validation plus inspection of cited durable evidence; no reliance on agent confidence.",
++      "downstream_leverage": "HIGH",
++      "effort": "LOW",
+       "evidence_basis": "LEARNING_STATE documents the previous frontier-first selection gap and five recent frontier cells closed without equivalent retests.",
++      "execution_risk": "LOW",
+       "expected_information_gain": "HIGH",
+-      "downstream_leverage": "HIGH",
+       "falsification_power": "HIGH",
++      "objective": "Audit recent activation history and frontier decisions to determine whether explicit highest-value focused-task selection produces better information flow.",
++      "out_of_scope": "Do not redesign the controller architecture or add a numerical reward score.",
++      "primary_question": "Does the current focused-task selector improve learning efficiency relative to the repository's prior opportunistic task choice?",
++      "role": "LEARNING_PROCESS",
++      "scope": "Use LEARNING_STATE, STATE, activation records, and current controller state; produce one bounded process judgment.",
++      "status": "DEFERRED",
++      "stop_condition": "Stop once the selector decision is supported or the evidence is insufficient for a stronger conclusion.",
++      "success_criterion": "The assessment distinguishes a concrete selector advantage, no demonstrated advantage, or an unresolved result using actual durable evidence.",
++      "task_id": "P-001",
++      "tests_preceding_process": false,
+       "verifiability": "HIGH",
+-      "effort": "LOW",
+-      "complexity": "LOW",
+-      "execution_risk": "LOW",
+-      "tests_preceding_process": false
++      "verification_requirement": "Controller-side validation plus inspection of cited durable evidence; no reliance on agent confidence."
+     },
+     {
+-      "task_id": "P-002",
+-      "role": "LEARNING_PROCESS",
+-      "status": "OPEN",
+-      "primary_question": "Does the durable history adequately prevent repeating equivalent experiments when a frontier cell is already resolved?",
+       "bottleneck": "Research efficiency depends on preserving negative evidence strongly enough to redirect search.",
+-      "objective": "Audit resolved frontier cells and task history for duplicate or near-duplicate work and determine whether a minimal novelty guard is sufficient.",
+-      "scope": "Inspect LEARNING_STATE, STATE, research checks, and campaign queue semantics; propose at most one minimal change.",
+-      "out_of_scope": "Do not rerun historical experiments or add broad metadata systems.",
++      "complexity": "LOW",
+       "deliverable": "A retain/reject/unverified process decision with concrete duplicate-avoidance evidence.",
+-      "success_criterion": "At least one evidence-backed conclusion about duplicate-work prevention is established.",
+-      "stop_condition": "Stop when the duplicate-work question is resolved or clearly unverified.",
+-      "verification_requirement": "Independent controller validation of any implementation change.",
++      "downstream_leverage": "HIGH",
++      "effort": "MEDIUM",
+       "evidence_basis": "LEARNING_EFFICIENCY already calls for a novelty guard and recent research cells were closed as FALSIFIED/TESTED.",
++      "execution_risk": "LOW",
+       "expected_information_gain": "HIGH",
+-      "downstream_leverage": "HIGH",
+       "falsification_power": "MEDIUM",
++      "objective": "Audit resolved frontier cells and task history for duplicate or near-duplicate work and determine whether a minimal novelty guard is sufficient.",
++      "out_of_scope": "Do not rerun historical experiments or add broad metadata systems.",
++      "primary_question": "Does the durable history adequately prevent repeating equivalent experiments when a frontier cell is already resolved?",
++      "role": "LEARNING_PROCESS",
++      "scope": "Inspect LEARNING_STATE, STATE, research checks, and campaign queue semantics; propose at most one minimal change.",
++      "selected_agent": 3,
++      "status": "RESOLVED",
++      "stop_condition": "Stop when the duplicate-work question is resolved or clearly unverified.",
++      "success_criterion": "At least one evidence-backed conclusion about duplicate-work prevention is established.",
++      "task_id": "P-002",
++      "tests_preceding_process": false,
+       "verifiability": "HIGH",
+-      "effort": "MEDIUM",
+-      "complexity": "LOW",
+-      "execution_risk": "LOW",
+-      "tests_preceding_process": false
++      "verification_requirement": "Independent controller validation of any implementation change."
+     },
+     {
+-      "task_id": "P-003",
+-      "role": "LEARNING_PROCESS",
+-      "status": "OPEN",
+-      "primary_question": "Does the durable evidence layer preserve useful negative evidence strongly enough to redirect future research?",
+       "bottleneck": "Negative findings are valuable only if later agents can reliably see and use them.",
+-      "objective": "Audit whether recent falsified frontiers and rejected process decisions are discoverable and actually reflected in the current task queue.",
+-      "scope": "Use durable state only; compare a sample of falsified cells with current task candidates.",
+-      "out_of_scope": "Do not rewrite the entire state model or duplicate the research history.",
++      "complexity": "LOW",
+       "deliverable": "A bounded evidence-preservation assessment and, only if necessary, one minimal durable-state repair.",
+-      "success_criterion": "The audit either verifies preservation/reuse or identifies one specific failure that can be repaired and verified.",
+-      "stop_condition": "Stop after the sampled evidence is sufficient to classify the preservation mechanism.",
+-      "verification_requirement": "Controller-side schema validation plus inspection of the referenced durable records.",
++      "downstream_leverage": "HIGH",
++      "effort": "LOW",
+       "evidence_basis": "The repository contains extensive FALSIFIED and TESTED frontier entries plus a dedicated LEARNING_STATE layer.",
++      "execution_risk": "LOW",
+       "expected_information_gain": "MEDIUM",
+-      "downstream_leverage": "HIGH",
+       "falsification_power": "HIGH",
++      "objective": "Audit whether recent falsified frontiers and rejected process decisions are discoverable and actually reflected in the current task queue.",
++      "out_of_scope": "Do not rewrite the entire state model or duplicate the research history.",
++      "primary_question": "Does the durable evidence layer preserve useful negative evidence strongly enough to redirect future research?",
++      "role": "LEARNING_PROCESS",
++      "scope": "Use durable state only; compare a sample of falsified cells with current task candidates.",
++      "status": "OPEN",
++      "stop_condition": "Stop after the sampled evidence is sufficient to classify the preservation mechanism.",
++      "success_criterion": "The audit either verifies preservation/reuse or identifies one specific failure that can be repaired and verified.",
++      "task_id": "P-003",
++      "tests_preceding_process": false,
+       "verifiability": "HIGH",
+-      "effort": "LOW",
+-      "complexity": "LOW",
+-      "execution_risk": "LOW",
+-      "tests_preceding_process": false
++      "verification_requirement": "Controller-side schema validation plus inspection of the referenced durable records."
+     },
+     {
+-      "task_id": "P-004",
+-      "role": "LEARNING_PROCESS",
+-      "status": "OPEN",
+-      "primary_question": "Does the odd/even role split add measurable learning value without creating unnecessary orchestration complexity?",
+       "bottleneck": "The ten-agent allocation is an experiment, not a success metric, so its process cost must be justified by evidence.",
+-      "objective": "Boundedly compare observed evidence from alternating process and research roles against a hypothetical single-track sequence and decide whether the split merits retention.",
+-      "scope": "Inspect campaign records only; use qualitative evidence and complexity observations.",
+-      "out_of_scope": "Do not add a quantitative reward score or duplicate workflow infrastructure.",
++      "complexity": "MEDIUM",
+       "deliverable": "A process decision supported by campaign evidence.",
+-      "success_criterion": "The role split is classified as RETAIN, REJECT, or UNVERIFIED using actual campaign evidence.",
+-      "stop_condition": "Stop when the current campaign contains enough observations to classify the split.",
+-      "verification_requirement": "Final controller synthesis must preserve disagreement and unverified evidence.",
++      "downstream_leverage": "HIGH",
++      "effort": "MEDIUM",
+       "evidence_basis": "The campaign explicitly alternates LEARNING_PROCESS and HIGHER_ORDER_OBJECTIVE roles to create a meta-learning loop.",
++      "execution_risk": "LOW",
+       "expected_information_gain": "HIGH",
+-      "downstream_leverage": "HIGH",
+       "falsification_power": "MEDIUM",
++      "objective": "Boundedly compare observed evidence from alternating process and research roles against a hypothetical single-track sequence and decide whether the split merits retention.",
++      "out_of_scope": "Do not add a quantitative reward score or duplicate workflow infrastructure.",
++      "primary_question": "Does the odd/even role split add measurable learning value without creating unnecessary orchestration complexity?",
++      "role": "LEARNING_PROCESS",
++      "scope": "Inspect campaign records only; use qualitative evidence and complexity observations.",
++      "selected_agent": 5,
++      "status": "DEFERRED",
++      "stop_condition": "Stop when the current campaign contains enough observations to classify the split.",
++      "success_criterion": "The role split is classified as RETAIN, REJECT, or UNVERIFIED using actual campaign evidence.",
++      "task_id": "P-004",
++      "tests_preceding_process": false,
+       "verifiability": "HIGH",
+-      "effort": "MEDIUM",
+-      "complexity": "MEDIUM",
+-      "execution_risk": "LOW",
+-      "tests_preceding_process": false
++      "verification_requirement": "Final controller synthesis must preserve disagreement and unverified evidence."
+     },
+     {
+-      "task_id": "P-005",
+-      "role": "LEARNING_PROCESS",
+-      "status": "OPEN",
+-      "primary_question": "Does an explicit stop condition reduce scope expansion enough to improve validated learning efficiency?",
+       "bottleneck": "Focused tasks lose efficiency if agents continue interesting side paths after the evidence gate is already satisfied.",
+-      "objective": "Audit the campaign contracts and agent records for scope expansion pressure and determine whether the explicit stop boundary should be retained or minimally strengthened.",
+-      "scope": "Inspect campaign contracts, agent records, and worker progress; propose at most one minimal process change.",
+-      "out_of_scope": "Do not redesign Kilo execution, add scoring, or pursue any secondary research experiment.",
++      "complexity": "LOW",
+       "deliverable": "A bounded process decision with evidence about scope control and stop-condition effectiveness.",
+-      "success_criterion": "The evidence supports RETAIN, REJECT, or UNVERIFIED for the explicit stop boundary.",
+-      "stop_condition": "Stop once observed scope behavior is sufficient to classify the stop-condition mechanism.",
+-      "verification_requirement": "Controller-side validation of the durable record and any changed process artifact.",
++      "downstream_leverage": "HIGH",
++      "effort": "LOW",
+       "evidence_basis": "The campaign requires zero intentional scope expansion and exactly one stop condition per focused task.",
++      "execution_risk": "LOW",
+       "expected_information_gain": "MEDIUM",
+-      "downstream_leverage": "HIGH",
+       "falsification_power": "MEDIUM",
++      "objective": "Audit the campaign contracts and agent records for scope expansion pressure and determine whether the explicit stop boundary should be retained or minimally strengthened.",
++      "out_of_scope": "Do not redesign Kilo execution, add scoring, or pursue any secondary research experiment.",
++      "primary_question": "Does an explicit stop condition reduce scope expansion enough to improve validated learning efficiency?",
++      "role": "LEARNING_PROCESS",
++      "scope": "Inspect campaign contracts, agent records, and worker progress; propose at most one minimal process change.",
++      "status": "OPEN",
++      "stop_condition": "Stop once observed scope behavior is sufficient to classify the stop-condition mechanism.",
++      "success_criterion": "The evidence supports RETAIN, REJECT, or UNVERIFIED for the explicit stop boundary.",
++      "task_id": "P-005",
++      "tests_preceding_process": false,
+       "verifiability": "HIGH",
+-      "effort": "LOW",
+-      "complexity": "LOW",
+-      "execution_risk": "LOW",
+-      "tests_preceding_process": false
++      "verification_requirement": "Controller-side validation of the durable record and any changed process artifact."
+     },
+     {
+-      "task_id": "P-006",
+-      "role": "LEARNING_PROCESS",
+-      "status": "OPEN",
+-      "primary_question": "Does independent controller validation distinguish evidence quality from agent-reported confidence reliably enough for campaign decisions?",
+       "bottleneck": "The research system must not confuse a plausible explanation or successful session with validated learning.",
+-      "objective": "Inspect agent records and controller validation outputs to determine whether the current evidence hierarchy catches unsupported claims and whether one minimal safeguard is warranted.",
+-      "scope": "Audit controller validation outputs, durable records, and final synthesis semantics.",
+-      "out_of_scope": "Do not add a numeric reward score or duplicate an independent research engine.",
++      "complexity": "LOW",
+       "deliverable": "A bounded process decision about evidence-versus-confidence separation.",
+-      "success_criterion": "The sampled controller records support a clear process classification or expose one specific verifiable gap.",
+-      "stop_condition": "Stop when the sampled records are sufficient to classify the separation mechanism.",
+-      "verification_requirement": "Independent inspection of controller validation outputs and regression tests for any implementation change.",
++      "downstream_leverage": "HIGH",
++      "effort": "LOW",
+       "evidence_basis": "The repository explicitly treats Kilo success status, activity, and confidence as insufficient evidence.",
++      "execution_risk": "LOW",
+       "expected_information_gain": "MEDIUM",
+-      "downstream_leverage": "HIGH",
+       "falsification_power": "HIGH",
++      "objective": "Inspect agent records and controller validation outputs to determine whether the current evidence hierarchy catches unsupported claims and whether one minimal safeguard is warranted.",
++      "out_of_scope": "Do not add a numeric reward score or duplicate an independent research engine.",
++      "primary_question": "Does independent controller validation distinguish evidence quality from agent-reported confidence reliably enough for campaign decisions?",
++      "role": "LEARNING_PROCESS",
++      "scope": "Audit controller validation outputs, durable records, and final synthesis semantics.",
++      "status": "OPEN",
++      "stop_condition": "Stop when the sampled records are sufficient to classify the separation mechanism.",
++      "success_criterion": "The sampled controller records support a clear process classification or expose one specific verifiable gap.",
++      "task_id": "P-006",
++      "tests_preceding_process": false,
+       "verifiability": "HIGH",
+-      "effort": "LOW",
+-      "complexity": "LOW",
+-      "execution_risk": "LOW",
+-      "tests_preceding_process": false
++      "verification_requirement": "Independent inspection of controller validation outputs and regression tests for any implementation change."
+     },
+     {
+-      "task_id": "R-001",
+-      "role": "HIGHER_ORDER_OBJECTIVE",
+-      "status": "OPEN",
+-      "primary_question": "Does the short-horizon momentum edge survive conservative transaction-cost stress on the collected real-data universe?",
+       "bottleneck": "The candidate positive momentum evidence is short-horizon and mechanical; cost robustness remains decision-relevant.",
+-      "objective": "Run a bounded cost-sensitivity check for lookback 3/5/10 momentum under the repository's existing realistic cost model and matched null.",
+-      "scope": "Use the existing 10-asset collected universe and existing momentum implementation/check framework.",
+-      "out_of_scope": "Do not tune signal rules after seeing cost results, expand the universe, or introduce leverage.",
++      "complexity": "LOW",
+       "deliverable": "A reproducible artifact and independent verification result classifying cost robustness.",
+-      "success_criterion": "The result is reproducible and independently verified, regardless of positive or negative outcome.",
+-      "stop_condition": "Stop after the predeclared cost grid is evaluated and the independent verifier agrees or records the exact discrepancy.",
+-      "verification_requirement": "Real-data preflight, leakage gate, independent recomputation, determinism, and existing regression suite.",
++      "downstream_leverage": "HIGH",
++      "effort": "MEDIUM",
+       "evidence_basis": "LEARNING_STATE admits short-horizon momentum as candidate positive evidence but leaves execution-cost robustness as a meaningful qualification.",
++      "execution_risk": "LOW",
+       "expected_information_gain": "HIGH",
+-      "downstream_leverage": "HIGH",
+       "falsification_power": "HIGH",
++      "objective": "Run a bounded cost-sensitivity check for lookback 3/5/10 momentum under the repository's existing realistic cost model and matched null.",
++      "out_of_scope": "Do not tune signal rules after seeing cost results, expand the universe, or introduce leverage.",
++      "primary_question": "Does the short-horizon momentum edge survive conservative transaction-cost stress on the collected real-data universe?",
++      "role": "HIGHER_ORDER_OBJECTIVE",
++      "scope": "Use the existing 10-asset collected universe and existing momentum implementation/check framework.",
++      "selected_agent": 2,
++      "status": "RESOLVED",
++      "stop_condition": "Stop after the predeclared cost grid is evaluated and the independent verifier agrees or records the exact discrepancy.",
++      "success_criterion": "The result is reproducible and independently verified, regardless of positive or negative outcome.",
++      "task_id": "R-001",
++      "tests_preceding_process": true,
+       "verifiability": "HIGH",
+-      "effort": "MEDIUM",
+-      "complexity": "LOW",
+-      "execution_risk": "LOW",
+-      "tests_preceding_process": true
++      "verification_requirement": "Real-data preflight, leakage gate, independent recomputation, determinism, and existing regression suite."
+     },
+     {
+-      "task_id": "R-002",
+-      "role": "HIGHER_ORDER_OBJECTIVE",
+-      "status": "OPEN",
+-      "primary_question": "Does the qualified momentum effect survive a small predeclared holding-period variation without becoming a single-point timing artifact?",
+       "bottleneck": "The current evidence is strongest for one-day holding, so temporal robustness is still partly unresolved.",
+-      "objective": "Test a fixed lookback-5 momentum signal with a predeclared small holding-period set using the existing walk-forward/null methodology.",
+-      "scope": "Use only the existing 10-asset universe and a fixed hold-period grid declared before execution.",
+-      "out_of_scope": "Do not tune the lookback or choose a holding period after inspecting results.",
++      "complexity": "LOW",
+       "deliverable": "A reproducible robustness artifact plus independent verification.",
+-      "success_criterion": "The holding-period sensitivity is classified and any positive finding is reproducible.",
+-      "stop_condition": "Stop after the declared holding-period grid is complete and independently checked.",
+-      "verification_requirement": "Matched null, leakage review, independent recomputation, determinism, regression suite.",
++      "downstream_leverage": "HIGH",
++      "effort": "MEDIUM",
+       "evidence_basis": "Momentum is candidate positive evidence at a one-day hold and has already survived lookback and horizon robustness in magnitude.",
++      "execution_risk": "LOW",
+       "expected_information_gain": "HIGH",
+-      "downstream_leverage": "HIGH",
+       "falsification_power": "HIGH",
++      "objective": "Test a fixed lookback-5 momentum signal with a predeclared small holding-period set using the existing walk-forward/null methodology.",
++      "out_of_scope": "Do not tune the lookback or choose a holding period after inspecting results.",
++      "primary_question": "Does the qualified momentum effect survive a small predeclared holding-period variation without becoming a single-point timing artifact?",
++      "role": "HIGHER_ORDER_OBJECTIVE",
++      "scope": "Use only the existing 10-asset universe and a fixed hold-period grid declared before execution.",
++      "selected_agent": 4,
++      "status": "RESOLVED",
++      "stop_condition": "Stop after the declared holding-period grid is complete and independently checked.",
++      "success_criterion": "The holding-period sensitivity is classified and any positive finding is reproducible.",
++      "task_id": "R-002",
++      "tests_preceding_process": true,
+       "verifiability": "HIGH",
+-      "effort": "MEDIUM",
+-      "complexity": "LOW",
+-      "execution_risk": "LOW",
+-      "tests_preceding_process": true
++      "verification_requirement": "Matched null, leakage review, independent recomputation, determinism, regression suite."
+     },
+     {
+-      "task_id": "R-003",
+-      "role": "HIGHER_ORDER_OBJECTIVE",
+-      "status": "OPEN",
+-      "primary_question": "Does a single past-only volatility gate create a predeclared robustness improvement for the qualified momentum effect?",
+       "bottleneck": "A candidate momentum effect may depend on market regime even after horizon robustness.",
+-      "objective": "Test one explicitly predeclared past-only volatility gate on lookback-5 momentum through the existing regime-stability and null framework.",
+-      "scope": "One volatility feature, one threshold rule declared before execution, existing 10-asset universe.",
+-      "out_of_scope": "Do not search a threshold grid or optimize the gate after seeing results.",
++      "complexity": "MEDIUM",
+       "deliverable": "A falsifiable regime-conditioned momentum result with independent verification.",
+-      "success_criterion": "The gate either demonstrates a reproducible improvement in robustness or is falsified/unsupported.",
+-      "stop_condition": "Stop after the one predeclared gate is evaluated and independently checked.",
+-      "verification_requirement": "Leakage gate, matched null, regime-stability, independent recomputation, determinism.",
++      "downstream_leverage": "HIGH",
++      "effort": "MEDIUM",
+       "evidence_basis": "MA regime filters were previously falsified; whether the same class of conditioning helps the different momentum mechanism remains unresolved.",
++      "execution_risk": "MEDIUM",
+       "expected_information_gain": "MEDIUM",
+-      "downstream_leverage": "HIGH",
+       "falsification_power": "HIGH",
++      "objective": "Test one explicitly predeclared past-only volatility gate on lookback-5 momentum through the existing regime-stability and null framework.",
++      "out_of_scope": "Do not search a threshold grid or optimize the gate after seeing results.",
++      "primary_question": "Does a single past-only volatility gate create a predeclared robustness improvement for the qualified momentum effect?",
++      "role": "HIGHER_ORDER_OBJECTIVE",
++      "scope": "One volatility feature, one threshold rule declared before execution, existing 10-asset universe.",
++      "status": "OPEN",
++      "stop_condition": "Stop after the one predeclared gate is evaluated and independently checked.",
++      "success_criterion": "The gate either demonstrates a reproducible improvement in robustness or is falsified/unsupported.",
++      "task_id": "R-003",
++      "tests_preceding_process": true,
+       "verifiability": "HIGH",
+-      "effort": "MEDIUM",
+-      "complexity": "MEDIUM",
+-      "execution_risk": "MEDIUM",
+-      "tests_preceding_process": true
++      "verification_requirement": "Leakage gate, matched null, regime-stability, independent recomputation, determinism."
+     },
+     {
+-      "task_id": "R-004",
+-      "role": "HIGHER_ORDER_OBJECTIVE",
+-      "status": "RESOLVED",
+-      "primary_question": "Does a fixed 20-day breakout continuation signal produce reproducible evidence beyond the currently qualified momentum family?",
+       "bottleneck": "The research frontier needs genuinely new signal classes rather than endless momentum variants.",
+-      "objective": "Test one fixed 20-day breakout continuation rule on the collected universe through the existing robustness gate stack.",
+-      "scope": "One predeclared breakout rule, existing data universe, existing walk-forward, regime, null, and independent-verification infrastructure.",
+-      "out_of_scope": "Do not sweep breakout lengths, tune after seeing results, or add new data dependencies.",
++      "complexity": "MEDIUM",
+       "deliverable": "A reproducible new-signal-class artifact with independent verification and a clear verdict.",
+-      "success_criterion": "The hypothesis is classified as falsified, supported, or unverified by the existing evidence standard.",
+-      "stop_condition": "Stop after the fixed rule completes the declared gate stack.",
+-      "verification_requirement": "Data preflight, leakage, regime stability, matched null, independent recomputation, determinism, regression suite.",
++      "downstream_leverage": "HIGH",
++      "effort": "MEDIUM",
+       "evidence_basis": "The current frontier explicitly calls for a genuinely new signal class or new data/method frontier after momentum qualification.",
++      "execution_risk": "MEDIUM",
+       "expected_information_gain": "HIGH",
+-      "downstream_leverage": "HIGH",
+       "falsification_power": "HIGH",
++      "objective": "Test one fixed 20-day breakout continuation rule on the collected universe through the existing robustness gate stack.",
++      "out_of_scope": "Do not sweep breakout lengths, tune after seeing results, or add new data dependencies.",
++      "primary_question": "Does a fixed 20-day breakout continuation signal produce reproducible evidence beyond the currently qualified momentum family?",
++      "role": "HIGHER_ORDER_OBJECTIVE",
++      "scope": "One predeclared breakout rule, existing data universe, existing walk-forward, regime, null, and independent-verification infrastructure.",
++      "status": "RESOLVED",
++      "stop_condition": "Stop after the fixed rule completes the declared gate stack.",
++      "success_criterion": "The hypothesis is classified as falsified, supported, or unverified by the existing evidence standard.",
++      "task_id": "R-004",
++      "tests_preceding_process": true,
+       "verifiability": "HIGH",
+-      "effort": "MEDIUM",
+-      "complexity": "MEDIUM",
+-      "execution_risk": "MEDIUM",
+-      "tests_preceding_process": true
++      "verification_requirement": "Data preflight, leakage, regime stability, matched null, independent recomputation, determinism, regression suite."
+     },
+     {
+-      "task_id": "R-005",
+-      "role": "HIGHER_ORDER_OBJECTIVE",
+-      "status": "OPEN",
+-      "primary_question": "Does a conservative volatility-normalized sizing variant preserve a positive momentum signal without creating leverage-dependent evidence?",
+       "bottleneck": "A research candidate should not depend on uncontrolled sizing assumptions.",
+-      "objective": "Evaluate one fixed volatility-normalized sizing rule for the already-qualified momentum signal without leverage and with the existing null.",
+-      "scope": "One fixed sizing rule, existing universe, existing research engine, no leverage.",
+-      "out_of_scope": "Do not optimize sizing parameters or compare many variants.",
++      "complexity": "MEDIUM",
+       "deliverable": "A bounded sizing robustness result and independent verification.",
+-      "success_criterion": "The result distinguishes signal robustness from sizing artifacts.",
+-      "stop_condition": "Stop after the fixed sizing rule is tested and independently checked.",
+-      "verification_requirement": "Leakage, cost assumptions, matched null, independent recomputation, determinism.",
++      "downstream_leverage": "MEDIUM",
++      "effort": "MEDIUM",
+       "evidence_basis": "The current candidate is mechanical and short-horizon; separating signal evidence from sizing effects is decision-relevant.",
++      "execution_risk": "MEDIUM",
+       "expected_information_gain": "MEDIUM",
+-      "downstream_leverage": "MEDIUM",
+       "falsification_power": "MEDIUM",
++      "objective": "Evaluate one fixed volatility-normalized sizing rule for the already-qualified momentum signal without leverage and with the existing null.",
++      "out_of_scope": "Do not optimize sizing parameters or compare many variants.",
++      "primary_question": "Does a conservative volatility-normalized sizing variant preserve a positive momentum signal without creating leverage-dependent evidence?",
++      "role": "HIGHER_ORDER_OBJECTIVE",
++      "scope": "One fixed sizing rule, existing universe, existing research engine, no leverage.",
++      "status": "OPEN",
++      "stop_condition": "Stop after the fixed sizing rule is tested and independently checked.",
++      "success_criterion": "The result distinguishes signal robustness from sizing artifacts.",
++      "task_id": "R-005",
++      "tests_preceding_process": true,
+       "verifiability": "HIGH",
+-      "effort": "MEDIUM",
++      "verification_requirement": "Leakage, cost assumptions, matched null, independent recomputation, determinism."
++    },
++    {
++      "bottleneck": "The engine adds slippage to the fill price for both buys and sells, so slippage cancels on round trips and only commissions bite; cost stresses under this convention understate adverse-slippage drag.",
+       "complexity": "MEDIUM",
++      "deliverable": "A bounded framework repair (directionally adverse slippage) with regression tests proving prior zero-cost verdicts unchanged and costed verdicts re-derived.",
++      "downstream_leverage": "HIGH",
++      "effort": "MEDIUM",
++      "evidence_basis": "Cost-sensitivity run 49059323914 found candidate fit medians nearly cost-invariant under the symmetric-slippage convention (engine.py:154-167) while full-sample return declines show only commission drag.",
+       "execution_risk": "MEDIUM",
+-      "tests_preceding_process": true
++      "expected_information_gain": "HIGH",
++      "falsification_power": "MEDIUM",
++      "objective": "Repair the engine cost model so slippage is adverse to the trader on both sides (buy pays up, sell receives less), preserving all existing zero-cost results, and re-run the momentum cost grid under the repaired model.",
++      "out_of_scope": "Do not change commission parameters or tune any signal after seeing repaired results.",
++      "primary_question": "Does the momentum edge survive a directionally adverse slippage model at the repository realistic parameter values?",
++      "role": "HIGHER_ORDER_OBJECTIVE",
++      "scope": "Engine cost-model repair + regression tests + rerun of the existing predeclared cost grid only.",
++      "selected_agent": 8,
++      "status": "SELECTED",
++      "stop_condition": "Stop after the repaired model is verified against zero-cost anchors and the cost grid is re-evaluated and independently checked.",
++      "success_criterion": "Zero-cost anchors reproduce exactly; the repaired costed classification is reproducible and independently verified.",
++      "task_id": "R-006",
++      "tests_preceding_process": true,
++      "verifiability": "HIGH",
++      "verification_requirement": "Regression suite, zero-cost anchor match to prior artifacts, independent recomputation, determinism."
++    },
++    {
++      "bottleneck": "The frontier's headline momentum row is split across two physical lines with the status in the second fragment, so a scanner keyed on the Area column reads a resolved cell as still open.",
++      "complexity": "LOW",
++      "deliverable": "A one-row table merge in LEARNING_STATE.md restoring the four-column frontier format, verified by a grep-style read (exactly one momentum headline row carrying ADMITTED AS CANDIDATE POSITIVE EVIDENCE).",
++      "downstream_leverage": "MEDIUM",
++      "effort": "LOW",
++      "evidence_basis": "LEARNING_STATE.md:30-32: line 30 ends with an unclosed Area cell, line 31 is the longer-horizon TESTED row, and the status/evidence for the headline momentum cell starts mid-line-32. One grep for 'Momentum.*previous 5-day' returns line 30 without the status.",
++      "execution_risk": "LOW",
++      "expected_information_gain": "MEDIUM",
++      "falsification_power": "LOW",
++      "objective": "Merge the split headline-momentum frontier row into a single well-formed table row carrying its ADMITTED status, evidence, and Next action on one row.",
++      "out_of_scope": "Do not edit any other frontier row, any verdict, or any code; do not add a metadata system.",
++      "primary_question": "Is the resolved status of the headline momentum frontier cell discoverable without reconstructing a malformed table row?",
++      "role": "LEARNING_PROCESS",
++      "scope": "LEARNING_STATE.md frontier table only; presentation change, no content change.",
++      "status": "OPEN",
++      "stop_condition": "Stop after the merged row is written and verified by a grep-style read.",
++      "success_criterion": "Exactly one headline-momentum row exists, carrying ADMITTED status + evidence + Next on a single row, with content byte-identical to lines 30+32 combined.",
++      "task_id": "P-008",
++      "tests_preceding_process": false,
++      "verifiability": "HIGH",
++      "verification_requirement": "Independent controller read/grep validation; no regression tests needed (docs-only), confirm content unchanged by construction."
++    },
++    {
++      "bottleneck": "The cross-sectional momentum (lookback 63) cell is closed FALSIFIED in LEARNING_STATE.md but has no section in STATE.md, so a STATE-first novelty check cannot confirm it is resolved.",
++      "complexity": "LOW",
++      "deliverable": "A short STATE.md closure pointer for the cross-sectional momentum cell (verdict, artifact, frontier row reference), verified by grep.",
++      "downstream_leverage": "MEDIUM",
++      "effort": "LOW",
++      "evidence_basis": "grep -c 'cross-sectional momentum' state/STATE.md = 0 (case-insensitive and 63-day variants also absent), while LEARNING_STATE.md:34 records the cell FALSIFIED with independent-verifier MATCH and state/check_artifacts/cross_sectional_momentum_results.json exists.",
++      "execution_risk": "LOW",
++      "expected_information_gain": "MEDIUM",
++      "falsification_power": "LOW",
++      "objective": "Add a minimal STATE.md closure note for the cross-sectional momentum cell pointing to its LEARNING_STATE.md frontier row and artifact.",
++      "out_of_scope": "Do not rerun the cell, change its verdict, or edit LEARNING_STATE.md rows.",
++      "primary_question": "Does a STATE-first duplicate check surface the resolved cross-sectional momentum cell?",
++      "role": "LEARNING_PROCESS",
++      "scope": "STATE.md only; pointer note, no new research content.",
++      "status": "OPEN",
++      "stop_condition": "Stop after the pointer note is written and verified by grep.",
++      "success_criterion": "STATE.md contains 'cross-sectional momentum' with verdict FALSIFIED and a reference to LEARNING_STATE.md:34 / the results artifact.",
++      "task_id": "P-009",
++      "tests_preceding_process": false,
++      "verifiability": "HIGH",
++      "verification_requirement": "Independent controller grep validation; confirm the referenced LEARNING_STATE.md row and artifact exist and match the verdict."
++    },
++    {
++      "bottleneck": "The corrected-definition momentum/reversal cells have no standalone admission-grade artifact; the R-002 artifact's H=1 column is the replication but a dedicated cell close-out is cleaner.",
++      "complexity": "LOW",
++      "deliverable": "Corrected-definition H=1 momentum + reversal artifacts with independent verification and terminal verdicts.",
++      "downstream_leverage": "HIGH",
++      "effort": "MEDIUM",
++      "evidence_basis": "R-002 corrected run: H=1 edge count 0 across holds {1,2,3,5}; framework defect proven (constant-long 4460/4465) and repaired with diagnostic evidence.",
++      "execution_risk": "LOW",
++      "expected_information_gain": "HIGH",
++      "falsification_power": "HIGH",
++      "objective": "Re-run the corrected-definition H=1 momentum cell (and corrected reversal as its sign-flip control) through the full gate stack (manifest, preflight, leakage, regime gate, independent verifier) and record terminal verdicts.",
++      "out_of_scope": "Do not tune lookback, add holds, or re-open the invalidated artifacts' conclusions; do not re-run lookback/horizon/cost sweeps until this cell closes.",
++      "primary_question": "Under the corrected directional definition, does lookback-5 momentum (hold 1) earn any reproducible edge on the collected universe, and does corrected reversal lose?",
++      "role": "HIGHER_ORDER_OBJECTIVE",
++      "scope": "Existing 10-asset universe, corrected regime_stability definitions, existing check/verifier infrastructure (momentum.py / mean_reversion.py re-run under repaired definitions).",
++      "selected_agent": 6,
++      "status": "RESOLVED",
++      "stop_condition": "Stop after both corrected cells complete the gate stack and verdicts are recorded.",
++      "success_criterion": "Both cells classified (supported/falsified/unverified) with verifier MATCH, replacing the invalidated rows in STATE.md and LEARNING_STATE.md.",
++      "task_id": "R-007",
++      "tests_preceding_process": true,
++      "verifiability": "HIGH",
++      "verification_requirement": "Matched null, leakage review, independent recomputation, determinism, regression suite."
++    },
++    {
++      "bottleneck": "R-003 (predeclared volatility gate) and R-005 (volatility-normalized sizing) presuppose a qualified momentum effect that the corrected definition shows does not exist; executing them as written would qualify a nonexistent signal.",
++      "complexity": "LOW",
++      "deliverable": "Durable queue decision with rationale referencing the R-002 artifact and verifier MATCH.",
++      "downstream_leverage": "HIGH",
++      "effort": "LOW",
++      "evidence_basis": "R-002 HORIZON_DESTROYED under corrected definition; framework defect repaired and independently verified.",
++      "execution_risk": "LOW",
++      "expected_information_gain": "MEDIUM",
++      "falsification_power": "LOW",
++      "objective": "Controller decision record closing or re-scoping R-003/R-005 (and re-examining R-006's cost-grid premise) in light of the R-002 invalidation.",
++      "out_of_scope": "Do not execute R-003/R-005 variants on the invalidated signal; do not edit historical verdicts.",
++      "primary_question": "Should R-003 and R-005 be closed as premise-invalid, or re-scoped onto a corrected-definition signal that first earns an edge?",
++      "role": "HIGHER_ORDER_OBJECTIVE",
++      "scope": "Task-queue semantics only; no new backtest.",
++      "status": "OPEN",
++      "stop_condition": "Stop after the decision is recorded in the queue and LEARNING_STATE.md Next line.",
++      "success_criterion": "R-003/R-005/R-006 statuses reflect the premise change; no worker can select them against the invalidated admission.",
++      "task_id": "R-008",
++      "tests_preceding_process": false,
++      "verifiability": "HIGH",
++      "verification_requirement": "Controller-side schema/read validation of the queue change."
++    },
++    {
++      "bottleneck": "P-004 could only classify the role split as UNVERIFIED on 4 of 10 slots; a final RETAIN/REJECT needs the complete campaign.",
++      "complexity": "LOW",
++      "deliverable": "A durable RETAIN/REJECT process decision citing all 10 slots, with disagreement and unverified evidence preserved.",
++      "downstream_leverage": "HIGH",
++      "effort": "LOW",
++      "evidence_basis": "P-004 (agent 05): slots 1-4 show 0 artifacts and 0 decision changes from process slots vs 2 verified artifacts and the campaign's load-bearing defect from research slots; slots 6-10 unobserved.",
++      "execution_risk": "LOW",
++      "expected_information_gain": "HIGH",
++      "falsification_power": "HIGH",
++      "objective": "Re-run the P-004 split comparison on all 10 completed agent records and issue the final RETAIN/REJECT classification for future campaigns.",
++      "out_of_scope": "Do not redesign the controller, add a quantitative reward score, or re-litigate individual research verdicts.",
++      "primary_question": "On the full 10-slot campaign, did process-slot verdicts demonstrably change any research-slot selection or outcome, and does that justify retaining the odd/even split?",
++      "role": "LEARNING_PROCESS",
++      "scope": "Campaign records for run 49059323914 only (agent_01..agent_10 records, validations, runtimes); qualitative comparison, no new experiments.",
++      "selected_agent": 7,
++      "status": "DEFERRED",
++      "stop_condition": "Stop after all 10 slots are classified by role outcome and the decision is recorded.",
++      "success_criterion": "Split classified RETAIN or REJECT from complete-campaign evidence, or explicitly UNVERIFIED with the specific missing counterfactual named.",
++      "task_id": "P-010",
++      "tests_preceding_process": false,
++      "verifiability": "HIGH",
++      "verification_requirement": "Controller-side validation of the durable record; cross-check every cited field against the 10 agent records."
++    },
++    {
++      "bottleneck": "The remaining momentum-family artifacts (lookback sweep, longer-horizon, horizon-gap, cost-sensitivity) were generated under the defective definition; their conclusions are invalidated but the artifacts still sit in state/check_artifacts/ without an invalidation marker, so a future worker could mistake them for current evidence.",
++      "complexity": "LOW",
++      "deliverable": "Invalidated copies + durable pointers in STATE.md/LEARNING_STATE.md naming each superseded artifact.",
++      "downstream_leverage": "MEDIUM",
++      "effort": "LOW",
++      "evidence_basis": "R-002 invalidation + R-007 corrected close-out (both signed verdicts replaced); invalidated momentum_results/mean_reversion_results already quarantined by R-007.",
++      "execution_risk": "LOW",
++      "expected_information_gain": "MEDIUM",
++      "falsification_power": "LOW",
++      "objective": "Preserve (copy) the four pre-repair momentum-family artifacts under invalidated names and add invalidation pointers to the corrected artifacts / STATE.md, without re-running any sweep.",
++      "out_of_scope": "Do not re-run the lookback/horizon/cost sweeps; do not edit historical verdict text beyond adding pointers.",
++      "primary_question": "Should the four invalidated momentum-family artifacts be quarantined with explicit invalidation markers mirroring the R-007 *_invalidated_r002.json pattern?",
++      "role": "HIGHER_ORDER_OBJECTIVE",
++      "scope": "Artifact hygiene only; no new backtest, no parameter choice.",
++      "status": "OPEN",
++      "stop_condition": "Stop after the four artifacts are quarantined and pointers recorded.",
++      "success_criterion": "No file under state/check_artifacts/ presents a defective-definition result as unmarked current evidence.",
++      "task_id": "R-009",
++      "tests_preceding_process": false,
++      "verifiability": "HIGH",
++      "verification_requirement": "File listing + grep for stale references; regression suite unchanged."
++    },
++    {
++      "bottleneck": "P-010 (agent 07) found slots 8-10 do not exist yet (campaign phase AGENT_07_SELECTED), so the final RETAIN/REJECT for the odd/even split still cannot be issued from complete-campaign evidence.",
++      "complexity": "LOW",
++      "deliverable": "A durable RETAIN/REJECT process decision citing all 10 slots, superseding the UNVERIFIED classifications in agent_05.json (P-004, 4 slots) and agent_07.json (P-010, 6 slots).",
++      "downstream_leverage": "HIGH",
++      "effort": "LOW",
++      "evidence_basis": "P-004 (agent 05): slots 1-4, 0 process artifacts/decision changes vs 2 verified research artifacts and the load-bearing defect. P-010 (agent 07, this record): slots 1-6 extend the pattern (0 process-driven selection changes; research slots 2/4/6 produced all substantive changes) but slots 7-10 unobserved, so classification remains UNVERIFIED.",
++      "execution_risk": "LOW",
++      "expected_information_gain": "HIGH",
++      "falsification_power": "HIGH",
++      "objective": "Re-run the P-004/P-010 split comparison on all 10 completed agent records (agent_01..agent_10) and issue the final RETAIN/REJECT classification, preserving disagreement and unverified evidence.",
++      "out_of_scope": "Do not redesign the controller, add a quantitative reward score, or re-litigate individual research verdicts; do not classify before agent_08..agent_10 records exist.",
++      "primary_question": "On the completed 10-slot campaign (slots 7-10 now observed), did any process-slot verdict demonstrably change a research-slot selection or outcome, and is RETAIN or REJECT now justified for future campaigns?",
++      "role": "LEARNING_PROCESS",
++      "scope": "Campaign records for run 49059323914 only (agent_01..agent_10 records, validations, runtimes, campaign_status selection_history); qualitative comparison, no new experiments.",
++      "status": "OPEN",
++      "stop_condition": "Stop after all 10 slots are classified by role outcome (validation status, substantive_changed, decision-change trace) and the decision is recorded.",
++      "success_criterion": "Split classified RETAIN or REJECT from the complete 10-record campaign, or explicitly UNVERIFIED naming the exact slot/record still missing.",
++      "task_id": "P-011",
++      "tests_preceding_process": false,
++      "verifiability": "HIGH",
++      "verification_requirement": "Controller-side validation of the durable record; cross-check every cited field (role, task_id, decision, validation status, substantive_changed) against the 10 agent records and campaign_status.json."
+     }
+   ]
+ }
+diff --git a/state/check_artifacts/mean_reversion_results.json b/state/check_artifacts/mean_reversion_results.json
+index 84252613..216a42db 100644
+--- a/state/check_artifacts/mean_reversion_results.json
++++ b/state/check_artifacts/mean_reversion_results.json
+@@ -23,11 +23,11 @@
+         "verdict": "REGIME_DEPENDENT"
+       },
+       "mean_reversion": {
+-        "candidate_dispersion": 0.033,
++        "candidate_dispersion": 0.038,
+         "medians": [
+-          -0.202,
+-          -0.193,
+-          -0.128
++          0.041,
++          -0.003,
++          -0.052
+         ],
+         "n_folds": 28,
+         "null_dispersion": 0.019,
+@@ -36,7 +36,7 @@
+           "calm",
+           "turbulent"
+         ],
+-        "verdict": "REGIME_STABLE_LOSS"
++        "verdict": "REGIME_STABLE"
+       }
+     },
+     "JPM": {
+@@ -57,11 +57,11 @@
+         "verdict": "REGIME_DEPENDENT"
+       },
+       "mean_reversion": {
+-        "candidate_dispersion": 0.049,
++        "candidate_dispersion": 0.039,
+         "medians": [
+-          -0.132,
+-          -0.067,
+-          -0.187
++          0.038,
++          -0.021,
++          -0.057
+         ],
+         "n_folds": 28,
+         "null_dispersion": 0.012,
+@@ -75,14 +75,14 @@
+     }
+   },
+   "perturbation": {
+-    "baseline_median": 0.003,
++    "baseline_median": -0.013,
+     "compare_noise_default": true,
+     "compare_noise_fixed": true,
+     "effective_tolerance": 0.05,
+     "medians": [
+-      0.003,
+-      0.003,
+-      0.003
++      -0.015,
++      -0.013,
++      -0.005
+     ],
+     "n_folds": 52,
+     "noise_median": -0.001,
+@@ -113,12 +113,12 @@
+   "universe": {
+     "per_asset": {
+       "AAPL": {
+-        "candidate_dispersion": 0.089,
++        "candidate_dispersion": 0.1,
+         "medians": [
+-          -0.21,
+-          -0.093,
+-          -0.332,
+-          -0.145
++          -0.237,
++          -0.033,
++          0.035,
++          -0.058
+         ],
+         "null_dispersion": 0.028,
+         "null_medians": [
+@@ -136,11 +136,11 @@
+         "verdict": "REGIME_DEPENDENT"
+       },
+       "AMZN": {
+-        "candidate_dispersion": 0.033,
++        "candidate_dispersion": 0.038,
+         "medians": [
+-          -0.202,
+-          -0.193,
+-          -0.128
++          0.041,
++          -0.003,
++          -0.052
+         ],
+         "null_dispersion": 0.019,
+         "null_medians": [
+@@ -153,14 +153,14 @@
+           "calm",
+           "turbulent"
+         ],
+-        "verdict": "REGIME_STABLE_LOSS"
++        "verdict": "REGIME_STABLE"
+       },
+       "GOOGL": {
+-        "candidate_dispersion": 0.05,
++        "candidate_dispersion": 0.038,
+         "medians": [
+-          -0.096,
+-          -0.102,
+-          -0.206
++          -0.06,
++          0.013,
++          0.026
+         ],
+         "null_dispersion": 0.039,
+         "null_medians": [
+@@ -173,13 +173,13 @@
+           "calm",
+           "turbulent"
+         ],
+-        "verdict": "REGIME_STABLE_LOSS"
++        "verdict": "REGIME_STABLE"
+       },
+       "JNJ": {
+         "candidate_dispersion": 0.012,
+         "medians": [
+-          -0.067,
+-          -0.043
++          0.012,
++          -0.012
+         ],
+         "null_dispersion": 0.019,
+         "null_medians": [
+@@ -190,14 +190,14 @@
+           "calm",
+           "turbulent"
+         ],
+-        "verdict": "REGIME_STABLE_LOSS"
++        "verdict": "CONSISTENT_WITH_NOISE"
+       },
+       "JPM": {
+-        "candidate_dispersion": 0.049,
++        "candidate_dispersion": 0.039,
+         "medians": [
+-          -0.132,
+-          -0.067,
+-          -0.187
++          0.038,
++          -0.021,
++          -0.057
+         ],
+         "null_dispersion": 0.012,
+         "null_medians": [
+@@ -213,11 +213,11 @@
+         "verdict": "REGIME_DEPENDENT"
+       },
+       "META": {
+-        "candidate_dispersion": 0.048,
++        "candidate_dispersion": 0.037,
+         "medians": [
+-          -0.199,
+-          -0.115,
+-          -0.086
++          0.049,
++          0.029,
++          -0.037
+         ],
+         "null_dispersion": 0.055,
+         "null_medians": [
+@@ -230,13 +230,13 @@
+           "calm",
+           "turbulent"
+         ],
+-        "verdict": "REGIME_STABLE_LOSS"
++        "verdict": "CONSISTENT_WITH_NOISE"
+       },
+       "MSFT": {
+-        "candidate_dispersion": 0.028,
++        "candidate_dispersion": 0.003,
+         "medians": [
+-          -0.09,
+-          -0.145
++          0.033,
++          0.026
+         ],
+         "null_dispersion": 0.008,
+         "null_medians": [
+@@ -247,14 +247,14 @@
+           "calm",
+           "turbulent"
+         ],
+-        "verdict": "REGIME_DEPENDENT"
++        "verdict": "CONSISTENT_WITH_NOISE"
+       },
+       "NVDA": {
+-        "candidate_dispersion": 0.078,
++        "candidate_dispersion": 0.071,
+         "medians": [
+           0.022,
+-          0.018,
+-          -0.145
++          -0.12,
++          -0.134
+         ],
+         "null_dispersion": 0.06,
+         "null_medians": [
+@@ -270,11 +270,11 @@
+         "verdict": "REGIME_STABLE"
+       },
+       "TSLA": {
+-        "candidate_dispersion": 0.026,
++        "candidate_dispersion": 0.069,
+         "medians": [
+-          -0.037,
+-          -0.063,
+-          0.001
++          0.093,
++          -0.027,
++          -0.07
+         ],
+         "null_dispersion": 0.034,
+         "null_medians": [
+@@ -287,13 +287,13 @@
+           "calm",
+           "turbulent"
+         ],
+-        "verdict": "REGIME_STABLE"
++        "verdict": "REGIME_DEPENDENT"
+       },
+       "XOM": {
+-        "candidate_dispersion": 0.035,
++        "candidate_dispersion": 0.006,
+         "medians": [
+-          -0.014,
+-          -0.084
++          0.009,
++          -0.002
+         ],
+         "null_dispersion": 0.005,
+         "null_medians": [
+@@ -304,7 +304,7 @@
+           "calm",
+           "turbulent"
+         ],
+-        "verdict": "REGIME_DEPENDENT"
++        "verdict": "CONSISTENT_WITH_NOISE"
+       }
+     },
+     "ticker_order": [
+@@ -320,10 +320,10 @@
+       "XOM"
+     ],
+     "verdict_counts": {
+-      "CONSISTENT_WITH_NOISE": 0,
+-      "REGIME_DEPENDENT": 4,
+-      "REGIME_STABLE": 2,
+-      "REGIME_STABLE_LOSS": 4
++      "CONSISTENT_WITH_NOISE": 4,
++      "REGIME_DEPENDENT": 3,
++      "REGIME_STABLE": 3,
++      "REGIME_STABLE_LOSS": 0
+     }
+   },
+   "warmup": 60,
+diff --git a/state/check_artifacts/momentum_results.json b/state/check_artifacts/momentum_results.json
+index afe16b25..4bcd35ec 100644
+--- a/state/check_artifacts/momentum_results.json
++++ b/state/check_artifacts/momentum_results.json
+@@ -23,11 +23,11 @@
+         "verdict": "REGIME_DEPENDENT"
+       },
+       "momentum": {
+-        "candidate_dispersion": 0.005,
++        "candidate_dispersion": 0.039,
+         "medians": [
+-          0.065,
+-          0.076,
+-          0.077
++          -0.05,
++          0.005,
++          0.046
+         ],
+         "n_folds": 28,
+         "null_dispersion": 0.019,
+@@ -36,7 +36,7 @@
+           "calm",
+           "turbulent"
+         ],
+-        "verdict": "REGIME_STABLE"
++        "verdict": "CONSISTENT_WITH_NOISE"
+       }
+     },
+     "JPM": {
+@@ -57,11 +57,11 @@
+         "verdict": "REGIME_DEPENDENT"
+       },
+       "momentum": {
+-        "candidate_dispersion": 0.028,
++        "candidate_dispersion": 0.031,
+         "medians": [
+-          0.113,
+-          0.044,
+-          0.083
++          -0.039,
++          0.028,
++          0.028
+         ],
+         "n_folds": 28,
+         "null_dispersion": 0.012,
+@@ -70,19 +70,19 @@
+           "calm",
+           "turbulent"
+         ],
+-        "verdict": "REGIME_DEPENDENT"
++        "verdict": "CONSISTENT_WITH_NOISE"
+       }
+     }
+   },
+   "perturbation": {
+-    "baseline_median": -0.004,
++    "baseline_median": 0.013,
+     "compare_noise_default": true,
+     "compare_noise_fixed": true,
+     "effective_tolerance": 0.05,
+     "medians": [
+-      -0.004,
+-      -0.004,
+-      -0.004
++      0.018,
++      0.013,
++      0.006
+     ],
+     "n_folds": 52,
+     "noise_median": -0.001,
+@@ -113,12 +113,12 @@
+   "universe": {
+     "per_asset": {
+       "AAPL": {
+-        "candidate_dispersion": 0.014,
++        "candidate_dispersion": 0.045,
+         "medians": [
+-          0.071,
+-          0.054,
+-          0.092,
+-          0.069
++          0.085,
++          0.035,
++          -0.037,
++          0.054
+         ],
+         "null_dispersion": 0.028,
+         "null_medians": [
+@@ -136,11 +136,11 @@
+         "verdict": "REGIME_STABLE"
+       },
+       "AMZN": {
+-        "candidate_dispersion": 0.005,
++        "candidate_dispersion": 0.039,
+         "medians": [
+-          0.065,
+-          0.076,
+-          0.077
++          -0.05,
++          0.005,
++          0.046
+         ],
+         "null_dispersion": 0.019,
+         "null_medians": [
+@@ -153,14 +153,14 @@
+           "calm",
+           "turbulent"
+         ],
+-        "verdict": "REGIME_STABLE"
++        "verdict": "CONSISTENT_WITH_NOISE"
+       },
+       "GOOGL": {
+-        "candidate_dispersion": 0.015,
++        "candidate_dispersion": 0.031,
+         "medians": [
+-          0.069,
+-          0.071,
+-          0.101
++          0.045,
++          -0.011,
++          -0.027
+         ],
+         "null_dispersion": 0.039,
+         "null_medians": [
+@@ -173,13 +173,13 @@
+           "calm",
+           "turbulent"
+         ],
+-        "verdict": "REGIME_STABLE"
++        "verdict": "CONSISTENT_WITH_NOISE"
+       },
+       "JNJ": {
+-        "candidate_dispersion": 0.002,
++        "candidate_dispersion": 0.014,
+         "medians": [
+-          0.05,
+-          0.046
++          -0.011,
++          0.016
+         ],
+         "null_dispersion": 0.019,
+         "null_medians": [
+@@ -193,11 +193,11 @@
+         "verdict": "CONSISTENT_WITH_NOISE"
+       },
+       "JPM": {
+-        "candidate_dispersion": 0.028,
++        "candidate_dispersion": 0.031,
+         "medians": [
+-          0.113,
+-          0.044,
+-          0.083
++          -0.039,
++          0.028,
++          0.028
+         ],
+         "null_dispersion": 0.012,
+         "null_medians": [
+@@ -210,14 +210,14 @@
+           "calm",
+           "turbulent"
+         ],
+-        "verdict": "REGIME_DEPENDENT"
++        "verdict": "CONSISTENT_WITH_NOISE"
+       },
+       "META": {
+-        "candidate_dispersion": 0.013,
++        "candidate_dispersion": 0.072,
+         "medians": [
+-          0.073,
+-          0.067,
+-          0.042
++          -0.129,
++          -0.041,
++          0.047
+         ],
+         "null_dispersion": 0.055,
+         "null_medians": [
+@@ -233,10 +233,10 @@
+         "verdict": "REGIME_STABLE"
+       },
+       "MSFT": {
+-        "candidate_dispersion": 0.01,
++        "candidate_dispersion": 0.006,
+         "medians": [
+-          0.052,
+-          0.072
++          -0.041,
++          -0.03
+         ],
+         "null_dispersion": 0.008,
+         "null_medians": [
+@@ -247,14 +247,14 @@
+           "calm",
+           "turbulent"
+         ],
+-        "verdict": "REGIME_STABLE"
++        "verdict": "CONSISTENT_WITH_NOISE"
+       },
+       "NVDA": {
+-        "candidate_dispersion": 0.057,
++        "candidate_dispersion": 0.049,
+         "medians": [
+-          -0.038,
+-          0.013,
+-          0.1
++          -0.024,
++          0.092,
++          0.063
+         ],
+         "null_dispersion": 0.06,
+         "null_medians": [
+@@ -270,11 +270,11 @@
+         "verdict": "REGIME_STABLE"
+       },
+       "TSLA": {
+-        "candidate_dispersion": 0.05,
++        "candidate_dispersion": 0.136,
+         "medians": [
+-          0.132,
+-          0.016,
+-          0.107
++          -0.254,
++          0.019,
++          0.049
+         ],
+         "null_dispersion": 0.034,
+         "null_medians": [
+@@ -287,13 +287,13 @@
+           "calm",
+           "turbulent"
+         ],
+-        "verdict": "REGIME_STABLE"
++        "verdict": "REGIME_DEPENDENT"
+       },
+       "XOM": {
+-        "candidate_dispersion": 0.009,
++        "candidate_dispersion": 0.004,
+         "medians": [
+-          0.018,
+-          0.037
++          -0.008,
++          0.001
+         ],
+         "null_dispersion": 0.005,
+         "null_medians": [
+@@ -320,9 +320,9 @@
+       "XOM"
+     ],
+     "verdict_counts": {
+-      "CONSISTENT_WITH_NOISE": 2,
++      "CONSISTENT_WITH_NOISE": 6,
+       "REGIME_DEPENDENT": 1,
+-      "REGIME_STABLE": 7,
++      "REGIME_STABLE": 3,
+       "REGIME_STABLE_LOSS": 0
+     }
+   },
+diff --git a/state/worker_progress.md b/state/worker_progress.md
+index d6db99bd..e4cc4a6d 100644
+--- a/state/worker_progress.md
++++ b/state/worker_progress.md
+@@ -1,38 +1,9 @@
+ # Worker Progress
+ 
+-activation_id: 37414038601
+-phase: COMPLETE
+-status: COMPLETE
+-last_verified_milestone: breakout_20day_cont cell closed FALSIFIED with full independent verification; 161/161 regression tests pass; state artifacts and frontier records updated
+-
+-This file is a liveness contract. Updated after the final verified milestone.
+-
+-## Objective completed (task R-004 from state/campaign/task_queue.json)
+-
+-**Test:** Does a fixed 20-day breakout continuation signal (long when the close exceeds the highest close of the preceding 20 trading days; hold 1 day; daily rebalance) produce reproducible evidence beyond the currently qualified momentum family?
+-
+-**Verdict: FALSIFIED.** Gate stack completed end-to-end (manifest 10/10 OK, preflight PASSED, leakage PASS on AMZN/JPM + equity-fill audit, walk-forward regime-stability gate across all 10 collected tickers with a matched coin-flip null, bounded lookback sensitivity {5, 10, 20}, determinism r1==r2, independent verifier 3 gates all MATCH). Results: canonical 20-day lookback = 9/10 CONSISTENT_WITH_NOISE, 1/10 REGIME_STABLE (TSLA, small edge); sensitivity = ROBUST=1 (TSLA @5/@20), SENSITIVE=2 (AAPL @5, NVDA @10), NO_EDGE=7. The small positive verdicts are absent from the momentum-asset list (MSFT/GOOGL/AMZN/META show NO_EDGE) and are non-lookback-robust. The result matches the a-priori prediction: noise-like in most assets, small positive verdicts only among momentum assets — the breakout filter adds no robust evidence beyond momentum.
+-
+-## Deliverables
+-- `research/backtest/regime_stability.py::breakout_signals` (new signal function, exported)
+-- `research/checks/breakout_20day_cont.py` (check)
+-- `research/checks/verify_breakout_20day_cont.py` (independent verifier)
+-- `research/checks/smoke_breakout_signals.py` (scratch smoke test; retained as a useful diagnostic)
+-- `tests/test_regime_stability.py` (5 new unit tests)
+-- `state/check_artifacts/breakout_20day_cont_results.json` (artifact)
+-- `state/STATE.md`, `state/LEARNING_STATE.md`, `state/activation_status.json`, `state/worker_progress.md`, `logs/ACTIVATION-2026-10-06.md` (records)
+-
+-## Post-change verification
+-- `python3 research/checks/smoke_breakout_signals.py`: exits 0.
+-- `python3 research/checks/breakout_20day_cont.py`: exits 0; all gates complete; artifact written.
+-- `python3 research/checks/verify_breakout_20day_cont.py`: GATE 1 PASS (AMZN/JPM MATCH), GATE 2 PASS (all-asset MATCH + verdicts MATCH), GATE 3 PASS (determinism identical).
+-- `python3 -m unittest discover -s tests -v`: 161 tests, all passing (156 existing + 5 new), no regressions.
+-- Py_compile on all edited modules: OK.
+-
+-## Unresolved / caveats
+-- The three borderline REGIME_STABLE verdicts (AAPL @5, TSLA @5/@20, NVDA @10) sit just above the framework's 0.05 noise band; their threshold sensitivity is not independently quantified (flagged in STATE.md).
+-- No per-checkpoint UTC timestamps captured (the `date` shell form is denied); run identity anchored to GITHUB_RUN_ID=37414038601.
+-- No KILO_RECOVERY_BRANCH present; no outstanding recovery work.
+-
+-## Next
+-Task R-001: cost-sensitivity test of the qualified momentum edge (fixed cost model, lookback 3/5/10, matched null) through the full gate stack; report whether costs erase the edge.
++activation_id: 49059323914
++agent_number: 08
++task_id: R-006
++phase: AGENT_08_START
++status: RUNNING
++last_verified_milestone: controller-started fresh Kilo session
++next_bounded_action: execute the declared focused task
+diff --git a/tests/test_engine.py b/tests/test_engine.py
+index 831010a6..8e9478b2 100644
+--- a/tests/test_engine.py
++++ b/tests/test_engine.py
+@@ -77,22 +77,98 @@ class TestEngineCosts(unittest.TestCase):
+         self.assertAlmostEqual(res.equity_curve[0], 999000.0, places=4)
+ 
+     def test_short_side(self):
+-        """Shorting and covering must use the same close+slippage logic."""
++        """Shorting pays adverse slippage (proceeds reduced); covering buys pay up."""
+         np.random.seed(7)
+         bars = bt.generate_bars(200, seed=7)
+         # long -> short -> cover, with large capital so cash stays ~constant
+         signals = [bt.Signal(date=i + 1, weight=1.0 if i < 50 else
+                             -1.0 if i < 120 else 1.0) for i in range(len(bars))]
+-        cfg = bt.BacktestConfig(initial_capital=1e10, target_exposure=0.01, warmup_periods=5)
++        cfg = bt.BacktestConfig(initial_capital=1e10, target_exposure=0.01, warmup_periods=5,
++                                slippage_cents=5.0, slippage_proportional=0.001)
+         res = bt.run_bars(list(bars), signals, cfg)
+         shorts = [f for f in res.trades if f.shares < 0]
+         covers = [f for f in res.trades if f.shares > 0]
+         self.assertGreater(len(shorts), 0)
+         self.assertGreater(len(covers), 0)
+-        # short fills must also price at close + slippage (no open/high/low)
+-        bar = list(bars)[shorts[0].date - 1]
+-        expected = bar.close + cfg.slippage_cents / 100.0 + bar.close * cfg.slippage_proportional
+-        self.assertAlmostEqual(shorts[0].price, expected, places=5)
++        # every fill prices at close +/- adverse slippage by direction,
++        # never open/high/low (close-only, no lookahead)
++        for f in res.trades:
++            bar = list(bars)[f.date - 1]
++            slip = cfg.slippage_cents / 100.0 + bar.close * cfg.slippage_proportional
++            expected = bar.close + slip if f.shares > 0 else bar.close - slip
++            self.assertAlmostEqual(f.price, expected, places=5)
++            self.assertLess(abs(f.price - bar.close), bar.high)
++
++    def test_sell_receives_less_adverse_slippage(self):
++        """A sell at a flat close must receive close - slippage (R-006 repair).
++
++        Single bar: long 10000 shares at close=100 with 5c fixed
++        slippage, then flat at the same close. Buy pays 100.05; the
++        sell must receive 99.95, so the flat round trip loses exactly
++        2 * 10000 * 0.05 = 1000 in slippage (pre-repair symmetric
++        convention lost 0).
++        """
++        bars = [bt.Bar(date=1, open=100.0, high=100.0, low=100.0, close=100.0, volume=1e6),
++                bt.Bar(date=2, open=100.0, high=100.0, low=100.0, close=100.0, volume=1e6)]
++        signals = [bt.Signal(date=1, weight=1.0), bt.Signal(date=2, weight=0.0)]
++        cfg = bt.BacktestConfig(
++            initial_capital=1e6, target_exposure=1.0,
++            slippage_cents=5.0, slippage_proportional=0.0, warmup_periods=0,
++        )
++        res = bt.run_bars(bars, signals, cfg)
++        self.assertAlmostEqual(res.trades[0].price, 100.05, places=5)   # buy pays up
++        self.assertAlmostEqual(res.trades[1].price, 99.95, places=5)    # sell receives less
++        self.assertEqual(res.orders[1].side, "sell")
++        # cash = 1e6 - 10000*100.05 + 10000*99.95 = 999000; flat -> equity = cash
++        self.assertAlmostEqual(res.equity_curve[-1], 999000.0, places=4)
++
++    def test_proportional_sell_slippage(self):
++        """Proportional slippage is adverse on the sell side too."""
++        bars = [bt.Bar(date=1, open=100.0, high=100.0, low=100.0, close=100.0, volume=1e6),
++                bt.Bar(date=2, open=100.0, high=100.0, low=100.0, close=100.0, volume=1e6)]
++        signals = [bt.Signal(date=1, weight=1.0), bt.Signal(date=2, weight=0.0)]
++        cfg = bt.BacktestConfig(
++            initial_capital=1e6, target_exposure=1.0,
++            slippage_cents=0.0, slippage_proportional=0.001, warmup_periods=0,
++        )
++        res = bt.run_bars(bars, signals, cfg)
++        self.assertAlmostEqual(res.trades[0].price, 100.0 * 1.001, places=6)
++        self.assertAlmostEqual(res.trades[1].price, 100.0 * 0.999, places=6)
++        # flat round trip: 10000 shares * 0.2 = 2000 lost to slippage
++        self.assertAlmostEqual(res.equity_curve[-1], 1e6 - 2000.0, places=4)
++
++    def test_zero_cost_invariance_no_slippage_no_commission(self):
++        """Zero-cost fills must equal the close exactly (R-006 preserves
++        all prior zero-cost results: _adverse_fill_price reduces to the
++        close when both slippage parameters are zero)."""
++        np.random.seed(42)
++        bars = bt.generate_bars(300, seed=42)
++        signals = [bt.Signal(date=i + 1, weight=1.0 if i % 2 == 0 else -1.0)
++                   for i in range(len(bars))]
++        res = bt.run_bars(list(bars), signals,
++                          bt.BacktestConfig(initial_capital=1e6, warmup_periods=10))
++        bar_list = list(bars)
++        for f in res.trades:
++            self.assertAlmostEqual(f.price, bar_list[f.date - 1].close, places=9)
++            self.assertAlmostEqual(f.commission, 0.0, places=9)
++
++    def test_roundtrip_slippage_drag_is_exactly_twice_per_leg(self):
++        """Flat-price round trip drag = 2 * |shares| * slippage (adverse
++        both legs). Pre-repair symmetric convention gave drag 0."""
++        bars = [bt.Bar(date=i + 1, open=50.0, high=50.0, low=50.0, close=50.0, volume=1e6)
++                for i in range(3)]
++        signals = [bt.Signal(date=1, weight=1.0), bt.Signal(date=2, weight=0.0),
++                   bt.Signal(date=3, weight=0.0)]
++        slip_cents, slip_prop = 2.0, 0.0005
++        cfg = bt.BacktestConfig(
++            initial_capital=1e6, target_exposure=1.0,
++            slippage_cents=slip_cents, slippage_proportional=slip_prop,
++            warmup_periods=0,
++        )
++        res = bt.run_bars(bars, signals, cfg)
++        shares = 1e6 / 50.0
++        per_leg = slip_cents / 100.0 + 50.0 * slip_prop
++        self.assertAlmostEqual(res.equity_curve[-1], 1e6 - 2 * shares * per_leg, places=4)
+ 
+     def test_warmup_skips_signal_usage(self):
+         """First warmup_periods bars must hold initial capital and no signal."""

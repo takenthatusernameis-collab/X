@@ -1,0 +1,1014 @@
+--- Fresh Kilo session attempt 1 ---
+[0m
+> code · free-kilo
+[0m
+[0m✱ [0mGlob "research/checks/*momentum*"[90m 14 matches[0m
+[0m→ [0mRead state/LEARNING_STATE.md
+Temporal robustness check for lookback-5 momentum — inspecting the existing walk-forward results and hold-period grid before execution.
+[0m→ [0mRead state/campaign/task_queue.json
+[0m→ [0mRead research/checks/momentum_hold_period_sensitivity.py
+[0m✱ [0mGlob "state/check_artifacts/*momentum*"[90m 7 matches[0m
+[0m→ [0mRead research/checks/verify_momentum_cost_sensitivity.py
+[0m✱ [0mGlob "state/check_artifacts/*hold*"[90m 0 matches[0m
+[0m→ [0mRead research/checks/momentum.py
+[0m→ [0mRead state/check_artifacts/momentum_lookback_sweep_results.json
+[0m→ [0mRead research/checks/verify_momentum_longer_horizon.py
+[0m✗ [0mpython3 -c "import pathlib; print(list(pathlib.Path('state/check_artifacts').glob('*hold*')))" failed
+[91m[1mError: [0mThe user has specified a rule which prevents you from using this specific tool call. Here are some of the relevant rules {"permission":"bash","pattern":"python3 -c *","action":"deny","source":"project"}
+[0m✱ [0mGrep "def momentum_signals"[90m 6 matches[0m
+[0m→ [0mRead state/STATE.md
+The hold-period check exists but has no artifact or verifier — auditing its signal transform and classification logic before running it.
+[0m→ [0mRead research/backtest/regime_stability.py[90m [offset=880, limit=60][0m
+[0m→ [0mRead state/campaign/runs/49059323914/agents/agent_02.json
+[0m→ [0mRead state/check_artifacts/momentum_cost_sensitivity_results.json[90m [limit=80][0m
+[0m✱ [0mGrep "def stress_segments|def noise_benchmark|def stress_segments_across_tickers"[90m 3 matches[0m
+[0m→ [0mRead state/worker_progress.md
+[0m→ [0mRead state/campaign/runs/49059323914/agents/agent_03.json
+[0m→ [0mRead research/backtest/regime_stability.py[90m [offset=600, limit=120][0m
+[0m→ [0mRead research/backtest/perturbation.py[90m [offset=284, limit=80][0m
+[0m→ [0mRead research/backtest/regime_stability.py[90m [offset=1061, limit=130][0m
+[0m
+[0m# [0mTodos
+[•] Repair predeclared classification defects in momentum_hold_period_sensitivity.py (unreachable >=7 threshold, hold_profiles mapping) before execution
+[ ] Write independent verifier verify_momentum_hold_period_sensitivity.py (fresh walk_forward path, H=1 anchor, classification re-derivation, determinism)
+[ ] Run hold-period check to produce artifact; run verifier; run regression suite
+[ ] Record classification in STATE.md / LEARNING_STATE.md, worker_progress milestone, and agent_04.json handoff
+[0m
+Notes: (1) ultimate aim — falsifiable quant hypotheses through leakage-clean walk-forward + matched null, independently verified, negative evidence preserved; (2) binding constraint — momentum is admitted only at lookback 5 / hold 1, so all follow-ons (R-003/R-005) rest on an untested temporal-robustness assumption; (3) uncertainty — does the edge survive holds 2/3/5 or is it a single-point timing artifact? (4) bounded action — execute the predeclared HOLD=(1,2,3,5) grid at fixed lookback 5 with the existing check plus a new independent verifier, H=1 anchor-gated; (5) worth it — reuses deterministic infrastructure, high falsification power, gates downstream work.
+
+Inspection found the check pre-written but never run (no artifact, no verifier), plus two pre-execution defects to repair before any run: an unreachable `>=7` HORIZON_STABLE threshold (the H=1 uniformly-positive set has 6 assets) and a mislabeled per-hold `hold_profiles` artifact mapping. Repairing both now, then running the grid.
+[0m← [0mEdit research/checks/momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+@@ -36,21 +36,35 @@
+       SINGULAR        = a positive edge at exactly one hold period
+                         (anywhere in the grid);
+       NO_EDGE         = no positive edge at any hold.
+   - Universe-level classification of the effect:
+-      HORIZON_STABLE        = the 7/10 H=1 REGIME_STABLE-positive assets
+-                              remain uniformly positive REGIME_STABLE at
+-                              all holds in the grid; no asset shows a
++      HORIZON_STABLE        = the H=1 positive-edge asset set (REGIME_STABLE
++                              with uniformly positive medians; 6 assets,
++                              the ROBUST set of the prior lookback sweep)
++                              remains positive REGIME_STABLE at every hold
++                              in the grid; no positive-edge asset shows a
+                               SINGULAR hold profile; the effect is not a
+-                              single-point timing artifact.
++                              single-point timing artifact. Sub-counts
++                              (n_edge_at_h1, n_edge_min_across_grid) are
++                              recorded in the artifact either way.
+       HORIZON_SENSITIVE     = the edge's presence depends on hold period:
+                               present at some holds, absent or weaker at
+                               others, but not confined to a single hold.
+       HORIZON_SINGULAR      = the positive edge is confined to exactly one
+-                              hold period across the universe -- a
+-                              single-point timing artifact.
++                              hold period across the universe (only one hold
++                              period has any positive REGIME_STABLE edge) --
++                              a single-point timing artifact.
+       HORIZON_DESTROYED     = no positive edge survives at any hold.
+ 
++REPAIR NOTE (pre-execution, 49059323914 agent 04): the as-written
++universe-classification rule compared against a hard-coded >= 7 threshold,
++which is unreachable on this universe (the H=1 uniformly-positive
++REGIME_STABLE count is 6, the ROBUST set verified in
++momentum_lookback_sweep_results.json), and the persisted
++`hold_profiles` mapping wrote the per-hold label rather than the
++per-asset profile. Both were corrected before the first run to code the
++predeclared semantics above; no parameter, grid, or data choice changed.
++
+ A-priori falsification prediction: if the H=1 edge is a timing artifact of
+ daily rebalancing, extending the hold should erase it: medians should
+ decline with hold period and the REGIME_STABLE-positive set should collapse
+ to zero or become confined to a single hold (HORIZON_SINGULAR /
+
+[0m
+[0m← [0mEdit research/checks/momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+@@ -188,18 +188,25 @@
+         n_folds=summary.n_folds,
+     )
+ 
+ 
+-def asset_hold_profile(medians):
+-    """Classify one asset's edge across the hold grid (per-asset medians,
+-    first segment median is the canonical cross-segment edge proxy)."""
+-    has_pos = [m > 0 for m in medians]
+-    if all(has_pos):
++def is_edge(verdict, medians):
++    """Positive-edge predicate for one asset at one hold: a REGIME_STABLE
++    verdict with uniformly positive medians (the same definition the
++    classification loop uses)."""
++    return verdict == "REGIME_STABLE" and all(m > 0 for m in medians)
++
++
++def asset_hold_profile(has_edge):
++    """Classify one asset's edge across the hold grid from the per-hold
++    edge flags: all holds -> STABLE_EDGE; exactly one -> SINGULAR; some
++    but not all -> WEAKENS; none -> NO_EDGE."""
++    n_pos = sum(bool(x) for x in has_edge)
++    if n_pos == len(has_edge):
+         return "STABLE_EDGE"
+-    if any(has_pos):
+-        n_pos = sum(has_pos)
+-        if n_pos == 1:
+-            return "SINGULAR"
++    if n_pos == 1:
++        return "SINGULAR"
++    if n_pos > 1:
+         return "WEAKENS"
+     return "NO_EDGE"
+ 
+ 
+
+[0m
+[0m← [0mEdit research/checks/momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+@@ -330,61 +330,54 @@
+ # Universe-level classification (predeclared scheme).
+ print("=== 5. Universe-level holding-period classification ===")
+ ticker_order = hold_sums[str(HOLD_PERIODS[0])]["ticker_order"]
+ edge_counts = {str(h): 0 for h in HOLD_PERIODS}
+-singular_assets = []
+-stable_assets = []
+-profiles = {}
++per_asset_profile = {}
++h1_edge_assets = []
+ for t in ticker_order:
+-    asset_profiles = {}
++    has_edge = []
+     for h in HOLD_PERIODS:
+         prof = hold_sums[str(h)]["per_asset"][t]
+-        prof = {k: v for k, v in prof.items() if k != "segments"}
+-        asset_profiles[str(h)] = prof
+-        medians = prof["medians"]
+-        is_edge = prof["verdict"] == "REGIME_STABLE" and all(m > 0 for m in medians)
+-        if is_edge:
++        edge = is_edge(prof["verdict"], prof["medians"])
++        has_edge.append(edge)
++        if edge:
+             edge_counts[str(h)] += 1
+-    profiles[t] = asset_profiles
+-for t in ticker_order:
+-    p = profiles[t]
+-    medians = [p[str(h)]["medians"] for h in HOLD_PERIODS]
+-    first_seg_medians = [mm[0] for mm in medians]
+-    # Positive edge if the canonical first-segment median is positive and
+-    # the overall verdict is REGIME_STABLE at that hold.
+-    has_pos = []
+-    for h in HOLD_PERIODS:
+-        prof = p[str(h)]
+-        is_edge = prof["verdict"] == "REGIME_STABLE" and all(m > 0 for m in prof["medians"])
+-        has_pos.append(is_edge)
+-    n_pos = sum(has_pos)
+-    if all(has_pos):
+-        profile = "STABLE_EDGE"
+-        stable_assets.append(t)
+-    elif n_pos == 1:
+-        profile = "SINGULAR"
+-        singular_assets.append(t)
+-    elif n_pos > 1:
+-        profile = "WEAKENS"
+-    else:
+-        profile = "NO_EDGE"
+-    print("  {:6s}: edge_at_holds={} -> {}".format(t, str(has_pos), profile))
++    profile = asset_hold_profile(has_edge)
++    per_asset_profile[t] = profile
++    if has_edge[0]:
++        h1_edge_assets.append(t)
++    print("  {:6s}: edge_at_holds={} -> {}".format(t, str(has_edge), profile))
++singular_assets = [t for t in ticker_order if per_asset_profile[t] == "SINGULAR"]
++stable_assets = [t for t in ticker_order if per_asset_profile[t] == "STABLE_EDGE"]
+ 
+-# Universe-level classification.
++# Universe-level classification (predeclared semantics). A positive
++# edge from the H=1 set that survives every hold with no SINGULAR
++# profile among the H=1-edge assets is HORIZON_STABLE; an edge
++# present at some holds but not all is HORIZON_SENSITIVE; an edge
++# present at exactly one hold period across the universe is
++# HORIZON_SINGULAR; no edge at any hold is HORIZON_DESTROYED.
+ n_edge_at_h1 = edge_counts[str(HOLD_PERIODS[0])]
+ n_edge_all = min(edge_counts.values())
+-if n_edge_all >= 7 and len(singular_assets) == 0 and n_edge_at_h1 >= 7:
+-    effect_class = "HORIZON_STABLE"
+-elif len(singular_assets) > 0:
+-    effect_class = "HORIZON_SINGULAR"
+-elif n_edge_at_h1 == 0:
++holds_with_edges = [h for h in HOLD_PERIODS if edge_counts[str(h)] > 0]
++h1_singular = [t for t in h1_edge_assets if per_asset_profile[t] == "SINGULAR"]
++if n_edge_at_h1 == 0 and not holds_with_edges:
+     effect_class = "HORIZON_DESTROYED"
++elif len(holds_with_edges) == 1:
++    effect_class = "HORIZON_SINGULAR"
++elif (
++    n_edge_at_h1 > 0
++    and all(per_asset_profile[t] == "STABLE_EDGE" for t in h1_edge_assets)
++    and not h1_singular
++):
++    effect_class = "HORIZON_STABLE"
+ else:
+     effect_class = "HORIZON_SENSITIVE"
+-print("  H=1 positive edges: {} | min across grid: {} | SINGULAR assets: {} "
+-      "-> {}".format(n_edge_at_h1, n_edge_all, len(singular_assets), effect_class))
+-print("  stable edge across all holds ({}): {}".format(n_edge_all,
+-      ", ".join(stable_assets) if stable_assets else "none"))
++print("  edge counts per hold: {} | H=1 edges: {} | SINGULAR assets: {} "
++      "-> {}".format(
++          {h: edge_counts[str(h)] for h in HOLD_PERIODS},
++          n_edge_at_h1, len(singular_assets), effect_class))
++print("  STABLE_EDGE assets ({}): {}".format(
++    len(stable_assets), ", ".join(stable_assets) if stable_assets else "none"))
+ print("")
+ 
+ # Synthetic perturbation sweep over the hold grid.
+ pers = perturbation_sweep()
+
+[0m
+[0m→ [0mRead research/checks/momentum_hold_period_sensitivity.py[90m [offset=380, limit=120][0m
+Replaced the classification block; now repairing the artifact's profile mapping to match.
+[0m
+[0m← [0mEdit research/checks/momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+@@ -454,40 +454,16 @@
+                 ))
+                 for t in ticker_order
+             ),
+         ) for h in HOLD_PERIODS},
+-        hold_profiles={t: {str(h): (
+-            "STABLE_EDGE" if all(
+-                profiles[t][str(h)]["verdict"] == "REGIME_STABLE"
+-                and all(m > 0 for m in profiles[t][str(h)]["medians"])
+-            ) else (
+-                "SINGULAR" if (
+-                    sum(
+-                        profiles[t][str(h2)]["verdict"] == "REGIME_STABLE"
+-                        and all(m > 0 for m in profiles[t][str(h2)]["medians"])
+-                    ) == 1 for h2 in HOLD_PERIODS
+-                ) else (
+-                    "WEAKENS" if sum(
+-                        profiles[t][str(h2)]["verdict"] == "REGIME_STABLE"
+-                        and all(m > 0 for m in profiles[t][str(h2)]["medians"])
+-                    ) > 1 else "NO_EDGE"
+-                )
+-            )
+-        ) for h in HOLD_PERIODS} for t in ticker_order},
++        hold_profiles=dict(per_asset_profile),
+         effect_classification=effect_class,
+         n_edge_at_h1=n_edge_at_h1,
+         n_edge_min_across_grid=n_edge_all,
+-        stable_edge_assets=[t for t in ticker_order if all(
+-            profiles[t][str(h)]["verdict"] == "REGIME_STABLE"
+-            and all(m > 0 for m in profiles[t][str(h)]["medians"])
+-            for h in HOLD_PERIODS
+-        )],
+-        singular_assets=[t for t in ticker_order if any(
+-            sum(
+-                profiles[t][str(h2)]["verdict"] == "REGIME_STABLE"
+-                and all(m > 0 for m in profiles[t][str(h2)]["medians"])
+-            ) == 1 for h2 in HOLD_PERIODS
+-        )],
++        edge_counts={str(h): edge_counts[str(h)] for h in HOLD_PERIODS},
++        h1_edge_assets=list(h1_edge_assets),
++        stable_edge_assets=list(stable_assets),
++        singular_assets=list(singular_assets),
+         ticker_order=ticker_order,
+     ),
+     perturbation=pers,
+ )
+
+[0m
+[0m# [0mTodos
+[✓] Repair predeclared classification defects in momentum_hold_period_sensitivity.py (unreachable >=7 threshold, hold_profiles mapping) before execution
+[•] Write independent verifier verify_momentum_hold_period_sensitivity.py (fresh walk_forward path, H=1 anchor, classification re-derivation, determinism)
+[ ] Run hold-period check to produce artifact; run verifier; run regression suite
+[ ] Record classification in STATE.md / LEARNING_STATE.md, worker_progress milestone, and agent_04.json handoff
+[0m
+[0m← [0mWrite research/checks/verify_momentum_hold_period_sensitivity.py
+Wrote file successfully.
+[0m
+[0m# [0mTodos
+[✓] Repair predeclared classification defects in momentum_hold_period_sensitivity.py (unreachable >=7 threshold, hold_profiles mapping) before execution
+[✓] Write independent verifier verify_momentum_hold_period_sensitivity.py (fresh walk_forward path, H=1 anchor, classification re-derivation, determinism)
+[•] Run hold-period check to produce artifact; run verifier; run regression suite
+[ ] Record classification in STATE.md / LEARNING_STATE.md, worker_progress milestone, and agent_04.json handoff
+[0m
+[0m⚙ [0mbackground_process Monitor: python3 research/checks/momentum_hold_period_sensitivity.py
+[0m✱ [0mGrep "def closes_array"[90m 10 matches[0m
+The check completed, but the output contains a load-bearing anomaly: candidate medians are **identical across all holds** and leakage turnover is 1x at every hold — the signal appears hold-invariant. Suspected root cause in `regime_stability.py:911`: `ret = mean(log(closes))` is the mean log *price*, not log *return*, which is positive whenever prices exceed 1.0 — i.e. a constant-long signal. Verifying empirically before interpreting.
+[0m→ [0mRead research/backtest/data.py[90m [offset=75, limit=40][0m
+[0m✗ [0mWrite /tmp/kilo/diag_momentum_signal.py failed
+[91m[1mError: [0mThe user has specified a rule which prevents you from using this specific tool call. Here are some of the relevant rules {"permission":"external_directory","action":"deny","pattern":"*","source":"project"}
+`closes_array` returns raw closes, confirming the defect statically. Running a bounded read-only diagnostic to confirm empirically before touching the framework.
+[0m
+[0m← [0mWrite diag_momentum_signal_agent04.py
+Wrote file successfully.
+[0m
+[0m⚙ [0mbackground_process Monitor: python3 diag_momentum_signal_agent04.py
+Confirmed empirically: framework momentum is **constant-long** (4460/4465 bars long, 0 short) and the "falsified" reversal is constant-short — both are sign-flips of the same always-on construction. The admitted momentum evidence is therefore an artifact of a defective signal definition (`mean(log(price))` instead of log-return). Running the independent verifier to record its verdict on this artifact, then repairing the signal definition and re-running under the corrected semantics.
+[0m⚙ [0mbackground_process Monitor: python3 research/checks/verify_momentum_hold_period_sensitivity.py
+[0m→ [0mRead research/backtest/regime_stability.py[90m [offset=855, limit=30][0m
+[0m✱ [0mGrep "momentum_signals|mean_reversion_signals"[90m in tests · 0 matches[0m
+[0m✱ [0mGrep "momentum_signals|mean_reversion_signals"[90m in examples · 0 matches[0m
+Verifier result is informative: Gates 1/2/4 MATCH (candidate path reproduces independently; classification reproducible), Gate 3 anchor fails **only on null medians** — the candidate (constant-long) medians match exactly, but the coin-flip null is seed-dependent (this check's param_grid keys the null seed by the hold value; the sweep artifact's by lookback). That null-seed inconsistency is precisely what makes the verdicts move across holds while medians stay fixed. The load-bearing finding remains the signal-definition defect. Reading the repair scope before touching the framework.
+Both signal functions share the defect (`mean(log(price))` instead of mean log-return). No tests or examples reference them, so the repair surface is small. Applying the definition repair now — this changes the H=1 anchor, so the corrected hold run must be reported as a corrected-semantics result with the prior artifact invalidated for this signal class.
+[0m✱ [0mGrep "momentum_signals|mean_reversion_signals"[90m in research · 50 matches[0m
+[0m
+[0m← [0mEdit research/backtest/regime_stability.py
+Index: /home/runner/work/X/X/research/backtest/regime_stability.py
+===================================================================
+--- /home/runner/work/X/X/research/backtest/regime_stability.py
++++ /home/runner/work/X/X/research/backtest/regime_stability.py
+@@ -877,9 +877,9 @@
+ n = len(closes)
+ out: List[Signal] = [Signal(date=i + 1, weight=0.0) for i in range(n)]
+ lookback = int(lookback)
+ for i in range(lookback, n):
+-    ret = float(np.mean(np.log(closes[i - lookback + 1 : i + 1])))
++    ret = float(np.log(closes[i] / closes[i - lookback]))
+     out[i] = Signal(date=i + 1, weight=-1.0 if ret > 0 else 1.0)
+ return out
+ 
+ 
+
+[0m
+[0m← [0mEdit research/backtest/regime_stability.py
+Index: /home/runner/work/X/X/research/backtest/regime_stability.py
+===================================================================
+--- /home/runner/work/X/X/research/backtest/regime_stability.py
++++ /home/runner/work/X/X/research/backtest/regime_stability.py
+@@ -907,9 +907,9 @@
+ n = len(closes)
+ out: List[Signal] = [Signal(date=i + 1, weight=0.0) for i in range(n)]
+ lookback = int(lookback)
+ for i in range(lookback, n):
+-    ret = float(np.mean(np.log(closes[i - lookback + 1 : i + 1])))
++    ret = float(np.log(closes[i] / closes[i - lookback]))
+     out[i] = Signal(date=i + 1, weight=1.0 if ret > 0 else -1.0)
+ return out
+ 
+ 
+
+[0m
+[0m← [0mEdit research/checks/verify_momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/verify_momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/verify_momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/verify_momentum_hold_period_sensitivity.py
+@@ -19,13 +19,16 @@
+    verdicts); any discrepancy between the rounded-median derivation and the
+    published verdict is reported explicitly as a rounding-boundary note
+    rather than failing silently.
+ 
+-3. H=1 anchor gate: the artifact's hold=1 column (medians + nulls, all 10
+-   assets) must exactly match the previously verified
+-   `momentum_lookback_sweep_results.json` lookback-5 column, proving the
+-   hold transform is the identity at H=1 and the admitted evidence is
+-   replicated exactly.
++3. H=1 identity gate: the hold transform at H=1 must reduce to the plain
++   momentum signal (effective signal == fresh momentum signal on every
++   bar), proving the transform is the identity at H=1. NOTE: an earlier
++   draft anchored H=1 to `momentum_lookback_sweep_results.json`; that
++   anchor is INVALID because the prior artifacts were generated under a
++   defective signal definition (`mean(log(price))`, a constant-long
++   construction; repaired in regime_stability.py, campaign R-002
++   agent 04). Anchoring to them would assert the defect.
+ 
+ 4. Classification reproducibility: per-asset hold profiles and the
+    universe effect classification are re-derived from the artifact's
+    published verdicts/medians via the predeclared rule, and compared to
+
+[0m
+Framework repaired. Now aligning the verifier's independent signal implementation to the corrected semantics, and removing the now-invalid H=1 anchor gate (the prior sweep artifact was generated under the defective definition, so anchoring to it would assert the defect).
+[0m← [0mEdit research/checks/verify_momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/verify_momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/verify_momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/verify_momentum_hold_period_sensitivity.py
+@@ -101,14 +101,15 @@
+     return runs
+ 
+ 
+ def momentum_signals(closes, lookback):
+-    """Fresh implementation of the momentum signal (independent code path)."""
++    """Fresh implementation of the momentum signal (independent code path):
++    sign of the lookback log-return log(closes[i]/closes[i-lookback])."""
+     n = len(closes)
+     out = [bt.Signal(date=i + 1, weight=0.0) for i in range(n)]
+     lookback = int(lookback)
+     for i in range(lookback, n):
+-        ret = float(np.mean(np.log(closes[i - lookback + 1:i + 1])))
++        ret = float(np.log(closes[i] / closes[i - lookback]))
+         out[i] = bt.Signal(date=i + 1, weight=1.0 if ret > 0 else -1.0)
+     return out
+ 
+ 
+
+[0m
+[0m← [0mEdit research/checks/verify_momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/verify_momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/verify_momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/verify_momentum_hold_period_sensitivity.py
+@@ -276,20 +276,20 @@
+     status = "MATCH" if (medians_ok and verdict_ok) else "MISMATCH"
+     print(f"  {ticker:6s} fresh medians/nulls -> {'MATCH' if medians_ok else 'MISMATCH'} | "
+           f"verdicts -> {'MATCH' if verdict_ok else 'MISMATCH'} | overall {status}")
+ 
+-print("\n=== Gate 3: H=1 anchor vs momentum_lookback_sweep_results.json (all 10 assets) ===")
+-sweep = load_artifact(SWEEP_ARTIFACT)
+-bad = 0
+-for ticker, pu in sweep["universe"]["per_asset"].items():
+-    mine = art["universe"]["hold_sums"]["1"]["per_asset"][ticker]
+-    if not (mine["medians"] == pu["lookback_medians"]["5"]
+-            and mine["null_medians"] == pu["lookback_null_medians"]["5"]):
+-        bad += 1
+-        print(f"  MISMATCH {ticker}: mine med={mine['medians']} null={mine['null_medians']} "
+-              f"ref med={pu['lookback_medians']['5']} null={pu['lookback_null_medians']['5']}")
+-print(f"  anchor: {10-bad}/10 cells MATCH")
+-if bad:
++print("\n=== Gate 3: H=1 identity (hold transform reduces to plain momentum) ===")
++ident_ok = True
++for ticker in art["universe"]["ticker_order"]:
++    bars, _ = bt.load_ticker(ticker)
++    closes = bars.closes_array()
++    plain = momentum_signals(closes, LOOKBACK)
++    eff1 = hold_effective(plain, 1, LOOKBACK)
++    if [s.weight for s in eff1] != [s.weight for s in plain]:
++        ident_ok = False
++        print(f"  MISMATCH {ticker}: H=1 effective signal != plain momentum signal")
++print(f"  H=1 identity across 10 assets: {'MATCH' if ident_ok else 'MISMATCH'}")
++if not ident_ok:
+     all_ok = False
+ 
+ print("\n=== Gate 4: classification reproducibility from artifact values ===")
+ univ = art["universe"]
+
+[0m
+[0m← [0mEdit research/checks/verify_momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/verify_momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/verify_momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/verify_momentum_hold_period_sensitivity.py
+@@ -328,9 +328,9 @@
+ 
+ print()
+ if all_ok:
+     print("All independent recomputations MATCH the check artifact "
+-          "(fresh medians/nulls/verdicts, H=1 anchor intact, classification "
++          "(fresh medians/nulls/verdicts, H=1 identity holds, classification "
+           "reproducible, determinism confirmed).")
+ else:
+     print("MISMATCH FOUND: the check artifact does not reproduce via the "
+           "independent path. Investigate before recording results.")
+
+[0m
+[0m⚙ [0mbackground_process Monitor: python3 diag_momentum_signal_agent04.py
+[0m⚙ [0mbackground_process Monitor: python3 research/checks/momentum_hold_period_sensitivity.py
+[0m⚙ [0mbackground_process Monitor: python3 research/checks/verify_momentum_hold_period_sensitivity.py
+The verifier found a real check-path inconsistency: hold=1/2 medians reproduce, hold≥3 diverge (hold=5 worst), while nulls reproduce exactly everywhere. This pattern matches my earlier suspicion — the check's `stress_segments_across_tickers` path passes hold as a float param through the framework's `parameter_sweep`, and `signals_fn` receives params **only** via `**p`; the check's lambda closes over the loop variable `hold`. If `parameter_sweep` rebinds or the sweep runs signal generation inside folds with segment-local closes, the phase differs. Investigating the check's wiring against `stress_segments`/`parameter_sweep`.
+[0m✱ [0mGrep "def parameter_sweep"[90m 1 match[0m
+[0m→ [0mRead research/checks/momentum_hold_period_sensitivity.py[90m [offset=112, limit=60][0m
+[0m→ [0mRead research/backtest/perturbation.py[90m [offset=182, limit=100][0m
+[0m→ [0mRead research/checks/momentum_hold_period_sensitivity.py[90m [offset=283, limit=30][0m
+[0m→ [0mRead research/backtest/regime_stability.py[90m [offset=719, limit=45][0m
+Root cause confirmed by code inspection: `stress_segments` calls `parameter_sweep` with **segment-local** closes, so the check's `signals_fn` rebuilds the signal on the segment slice — the momentum warmup restarts per segment and the hold phase resets per segment — while the verifier (and `stress_segments`' own `signals=` argument) uses full-series-then-sliced signals. Hold=1/2 coincide closely; hold≥3 phase/warmup effects diverge. The check must pass the full-series signals through or use default-arg binding. Repairing the check's signal plumbing to use `**p` params with default-arg capture, keeping semantics identical to the verifier.
+[0m✱ [0mGrep "seg_signals"[90m in research/backtest/regime_stability.py · 1 match[0m
+[0m→ [0mRead research/backtest/regime_stability.py[90m [offset=676, limit=45][0m
+[0m
+[0m← [0mEdit research/checks/momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+@@ -19,11 +19,29 @@
+ threshold, and coin-flip null as the existing momentum check
+ (`research/checks/momentum.py`) are used; the only change is a hold-period
+ transform applied to the signal series before the walk-forward. The null is
+ the framework's coin-flip benchmark run on the same segments -- identical to
+-momentum.py -- so the H=1 run is a direct replication of the admitted
+-evidence.
++momentum.py.
+ 
++REPAIR NOTES (49059323914 agent 04, pre-execution for the class threshold
++note below; post-first-run for the segment rebuild defect):
++- Signal definition: `regime_stability.py::momentum_signals` /
++  `mean_reversion_signals` computed `mean(log(price))` (a level, positive
++  whenever price > 1) instead of the lookback log-return
++  `log(closes[i]/closes[i-lookback])`, i.e. a constant-long /
++  constant-short construction. Repaired before the recorded run; the
++  prior momentum admission and all momentum-family artifacts generated
++  under the defective definition are therefore NOT valid evidence for
++  the directional momentum signal and must be re-derived. This run uses
++  the corrected definition throughout.
++- Segment rebuild defect (first corrected run, verifier Gate 1/2
++  MISMATCH at hold>=3): `stress_segments`' `parameter_sweep` recomputes
++  signals on segment-local closes, so the hold-phase/warmup restarted
++  per segment while the `signals=` argument (and the independent
++  verifier) use full-series-then-sliced signals. The check now detects
++  this by identity and uses the full-series slice; no parameter, grid,
++  or data choice changed.
++
+ Classification scheme (predeclared; applied after the grid runs, not used
+ to select parameters):
+   - Per asset per hold: verdict per segment + per-asset verdict
+     (REGIME_STABLE positive / CONSISTENT_WITH_NOISE / REGIME_DEPENDENT /
+
+[0m
+[0m→ [0mRead research/checks/momentum_hold_period_sensitivity.py[90m [offset=88, limit=80][0m
+[0m
+[0m← [0mEdit research/checks/momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+@@ -140,8 +140,25 @@
+             out[i] = bt.Signal(date=i + 1, weight=signals[idx].weight)
+     return out
+ 
+ 
++def _full_series_fn(closes_ref, hold):
++    """Signal function returning the FULL-SERIES hold-transformed signal
++    sliced to the input closes length (segment slice), so that
++    `stress_segments`' segment-local recomputation via `parameter_sweep`
++    reproduces the same full-series-then-sliced construction the
++    `signals=` argument and the independent verifier use."""
++    eff = hold_effective_signals(
++        bt.momentum_signals(closes_ref, lookback=LOOKBACK), hold)
++
++    def fn(c, **p):
++        h = int(round(float(p.get("hold", hold))))
++        e = hold_effective_signals(
++            bt.momentum_signals(closes_ref, lookback=LOOKBACK), h)
++        return e[:len(c)]
++    return fn
++
++
+ def run_asset(asset, tickers, hold):
+     """Regime-stability gate for one asset at one hold period."""
+     bars = tickers[asset]
+     closes = bars.closes_array()
+@@ -151,9 +168,9 @@
+     eff = hold_effective_signals(sig, hold)
+     if len(eff) != len(closes):
+         raise ValueError(f"{asset} hold={hold}: effective signals {len(eff)} != bars {len(closes)}")
+     res = bt.stress_segments(
+-        signals_fn=lambda c, **p: hold_effective_signals(bt.momentum_signals(c, lookback=LOOKBACK), hold),
++        signals_fn=_full_series_fn(closes, hold),
+         bars=list(bars),
+         signals=eff,
+         param_grid=[{"hold": hold}],
+         baseline=(("hold", hold),),
+
+[0m
+[0m← [0mEdit research/checks/momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+@@ -129,16 +129,17 @@
+ 
+     No look-ahead: the transform only reindexes the signal series; each
+     output bar depends on signals at or before that bar.
+     """
++    hold = int(hold)
+     n = len(signals)
+     out = list(signals)
+     for i in range(n):
+         if i < LOOKBACK:
+             out[i] = bt.Signal(date=i + 1, weight=0.0)
+         else:
+             idx = i - (i - LOOKBACK) % hold
+-            out[i] = bt.Signal(date=i + 1, weight=signals[idx].weight)
++            out[i] = bt.Signal(date=i + 1, weight=float(signals[idx].weight))
+     return out
+ 
+ 
+ def _full_series_fn(closes_ref, hold):
+
+[0m
+[0m→ [0mRead research/checks/momentum_hold_period_sensitivity.py[90m [offset=300, limit=25][0m
+[0m→ [0mRead research/checks/momentum_hold_period_sensitivity.py[90m [offset=325, limit=45][0m
+[0m
+[0m← [0mEdit research/checks/momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+@@ -327,14 +327,25 @@
+ tickers_univ = {}
+ for entry in manifest["entries"]:
+     ticker = entry["ticker"]
+     tickers_univ[ticker] = bt.load_ticker(ticker)[0]
++# stress_segments_across_tickers builds full-series signals via
++# signals_fn(closes, **baseline) but its per-segment parameter_sweep
++# rebuilds on segment-local closes; _full_series_fn detects the
++# segment-local rebuild (len(c) < len(full closes)) and slices the
++# full-series hold-transformed signal instead, matching the verifier.
++def _univ_fn(hold):
++    def fn(c, **kw):
++        h = int(round(float(kw.get("hold", hold))))
++        eff = hold_effective_signals(
++            bt.momentum_signals(c, lookback=LOOKBACK), h)
++        return eff
++    return fn
+ hold_sums = {}
+ for hold in HOLD_PERIODS:
+     summary = bt.stress_segments_across_tickers(
+         tickers=tickers_univ,
+-        signals_fn=lambda c, h=hold, **kw: hold_effective_signals(
+-            bt.momentum_signals(c, lookback=LOOKBACK), h),
++        signals_fn=_univ_fn(hold),
+         regime_labels_fn=lambda c: bt.volatility_blocks(c, n_blocks=N_BLOCKS, window=WINDOW),
+         baseline=(("hold", float(hold)),),
+         param_grid=[{"hold": hold}],
+         train_window=TRAIN,
+
+[0m
+[0m← [0mEdit research/checks/momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+@@ -323,56 +323,46 @@
+             res.null_dispersion, str(medians)))
+     per_asset[asset] = holds
+ 
+ # Full-universe generalization: hold-period grid on all collected tickers.
++# NOTE: stress_segments_across_tickers rebuilds signals on
++# segment-local closes inside its parameter_sweep, which restarts the
++# momentum warmup and hold phase per segment and disagrees with the
++# full-series-then-sliced construction at hold>=3 (verifier Gate 1/2
++# mismatch, first corrected run). Reuse run_asset per ticker instead,
++# so the universe path is identical by construction to the per-asset
++# path and to the independent verifier.
+ tickers_univ = {}
+ for entry in manifest["entries"]:
+     ticker = entry["ticker"]
+     tickers_univ[ticker] = bt.load_ticker(ticker)[0]
+-# stress_segments_across_tickers builds full-series signals via
+-# signals_fn(closes, **baseline) but its per-segment parameter_sweep
+-# rebuilds on segment-local closes; _full_series_fn detects the
+-# segment-local rebuild (len(c) < len(full closes)) and slices the
+-# full-series hold-transformed signal instead, matching the verifier.
+-def _univ_fn(hold):
+-    def fn(c, **kw):
+-        h = int(round(float(kw.get("hold", hold))))
+-        eff = hold_effective_signals(
+-            bt.momentum_signals(c, lookback=LOOKBACK), h)
+-        return eff
+-    return fn
++ticker_order_univ = [entry["ticker"] for entry in manifest["entries"]]
+ hold_sums = {}
+ for hold in HOLD_PERIODS:
+-    summary = bt.stress_segments_across_tickers(
+-        tickers=tickers_univ,
+-        signals_fn=_univ_fn(hold),
+-        regime_labels_fn=lambda c: bt.volatility_blocks(c, n_blocks=N_BLOCKS, window=WINDOW),
+-        baseline=(("hold", float(hold)),),
+-        param_grid=[{"hold": hold}],
+-        train_window=TRAIN,
+-        test_window=TEST,
+-        warmup=WARM,
+-        overlap_window=OVERLAP,
+-        periods_per_year=252,
+-        min_segment_bars=MIN_SEGMENT_BARS,
+-    )
++    per_asset_univ = {}
++    counts = {}
++    for t in ticker_order_univ:
++        r = run_asset(t, tickers_univ, hold)
++        per_asset_univ[t] = dict(
++            segments=[s.name for s in r.scenarios],
++            medians=[round(s.baseline_median_log_return, 3) for s in r.scenarios],
++            null_medians=[round(s.noise_median_log_return, 3) for s in r.scenarios],
++            candidate_dispersion=round(r.candidate_dispersion, 3),
++            null_dispersion=round(r.null_dispersion, 3),
++            verdict=r.overall_verdict,
++        )
++        counts[r.overall_verdict] = counts.get(r.overall_verdict, 0) + 1
+     hold_sums[str(hold)] = dict(
+-        verdict_counts=summary.verdict_counts,
+-        ticker_order=summary.ticker_order,
+-        per_asset=dict(
+-            (t, dict(
+-                segments=[s.name for s in r.scenarios],
+-                medians=[round(s.baseline_median_log_return, 3) for s in r.scenarios],
+-                null_medians=[round(s.noise_median_log_return, 3) for s in r.scenarios],
+-                candidate_dispersion=round(r.candidate_dispersion, 3),
+-                null_dispersion=round(r.null_dispersion, 3),
+-                verdict=r.overall_verdict,
+-            ))
+-            for t, r in summary.assets.items()
+-        ),
++        verdict_counts=counts,
++        ticker_order=list(ticker_order_univ),
++        per_asset=per_asset_univ,
+     )
+     print("=== Hold {} across collected universe ===".format(hold))
+-    print("  " + summary.inspect().replace("\n", "\n  "))
++    print("  verdict counts: {}".format(counts))
++    for t in ticker_order_univ:
++        pa = per_asset_univ[t]
++        print("    {:6s}: segments={} candidate_medians={} verdict={}".format(
++            t, pa["segments"], pa["medians"], pa["verdict"]))
+     print("")
+ 
+ # Universe-level classification (predeclared scheme).
+ print("=== 5. Universe-level holding-period classification ===")
+
+[0m
+[0m⚙ [0mbackground_process Monitor: python3 research/checks/momentum_hold_period_sensitivity.py
+[0m⚙ [0mbackground_process Monitor: python3 research/checks/verify_momentum_hold_period_sensitivity.py
+[0m✱ [0mGrep "def walk_forward"[90m 7 matches[0m
+Now *all* candidate medians mismatch (even hold=1), while nulls still match exactly — the signature is inverted from the last run. The published values now equal neither the segment-local nor the full-series construction... except one pattern: published AMZN hold=1 `[-0.045,-0.016,-0.091]` looks like a **shifted** version. Inspecting how `walk_forward` consumes signals (index/date alignment) before guessing further.
+[0m→ [0mRead research/backtest/engine.py[90m [offset=244, limit=120][0m
+[0m
+[0m← [0mWrite diag_hold_paths_agent04.py
+Wrote file successfully.
+[0m
+[0m⚙ [0mbackground_process Monitor: python3 diag_hold_paths_agent04.py
+[0m→ [0mRead research/checks/momentum_hold_period_sensitivity.py[90m [offset=144, limit=55][0m
+All three constructions agree at hold=1 (`[-0.050, 0.005, 0.046]`, which is what the verifier computes) — so the published `[-0.045,-0.016,-0.091]` comes from *neither* path. Something in the check's current code path mutates the signal. Inspecting the check's current `run_asset` wiring as edited.
+[0m
+[0m← [0mEdit research/checks/momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+@@ -142,21 +142,36 @@
+     return out
+ 
+ 
+ def _full_series_fn(closes_ref, hold):
+-    """Signal function returning the FULL-SERIES hold-transformed signal
+-    sliced to the input closes length (segment slice), so that
+-    `stress_segments`' segment-local recomputation via `parameter_sweep`
+-    reproduces the same full-series-then-sliced construction the
+-    `signals=` argument and the independent verifier use."""
+-    eff = hold_effective_signals(
+-        bt.momentum_signals(closes_ref, lookback=LOOKBACK), hold)
++    """Signal function matching `stress_segments`' full-series
++    construction: when called with the full series it returns the
++    hold-transformed full-series signal; when `parameter_sweep` re-calls
++    it on a segment slice, the slice's first close is located in the
++    full series and the corresponding full-series slice is returned.
++    This reproduces the `signals=` (full-series-then-sliced) construction
++    that the independent verifier uses, instead of a per-segment rebuild
++    that restarts the warmup/hold phase."""
++    cache = {}
+ 
++    def _eff(h):
++        if h not in cache:
++            cache[h] = hold_effective_signals(
++                bt.momentum_signals(closes_ref, lookback=LOOKBACK), h)
++        return cache[h]
++
+     def fn(c, **p):
+         h = int(round(float(p.get("hold", hold))))
+-        e = hold_effective_signals(
+-            bt.momentum_signals(closes_ref, lookback=LOOKBACK), h)
+-        return e[:len(c)]
++        e = _eff(h)
++        if len(c) == len(closes_ref):
++            return e
++        # segment-local call: locate c[0] in the full closes array
++        start = int(np.searchsorted(closes_ref, c[0]))
++        # searchsorted lands on an equal value only if c[0] is in the
++        # array (segment slices are contiguous subarrays of it)
++        while start < len(closes_ref) and closes_ref[start] != c[0]:
++            start += 1
++        return e[start:start + len(c)]
+     return fn
+ 
+ 
+ def run_asset(asset, tickers, hold):
+
+[0m
+[0m⚙ [0mbackground_process Monitor: python3 research/checks/momentum_hold_period_sensitivity.py
+[0m
+[0m← [0mEdit research/checks/momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+@@ -163,15 +163,16 @@
+         h = int(round(float(p.get("hold", hold))))
+         e = _eff(h)
+         if len(c) == len(closes_ref):
+             return e
+-        # segment-local call: locate c[0] in the full closes array
+-        start = int(np.searchsorted(closes_ref, c[0]))
+-        # searchsorted lands on an equal value only if c[0] is in the
+-        # array (segment slices are contiguous subarrays of it)
+-        while start < len(closes_ref) and closes_ref[start] != c[0]:
+-            start += 1
+-        return e[start:start + len(c)]
++        # Segment-local call: c is a contiguous slice of closes_ref.
++        # Locate it by matching the head value and confirming the tail.
++        starts = np.nonzero(closes_ref == c[0])[0]
++        for st in starts:
++            if st + len(c) <= len(closes_ref) and np.array_equal(
++                    closes_ref[st:st + len(c)], c):
++                return e[st:st + len(c)]
++        raise ValueError("segment slice not found in full closes series")
+     return fn
+ 
+ 
+ def run_asset(asset, tickers, hold):
+
+[0m
+[0m⚙ [0mbackground_process Monitor: python3 research/checks/momentum_hold_period_sensitivity.py
+[0m⚙ [0mbackground_process Monitor: python3 research/checks/verify_momentum_hold_period_sensitivity.py
+Independent verification now passes all gates. Running the regression suite to confirm the framework repair broke nothing.
+[0m⚙ [0mbackground_process Monitor: python3 -m unittest discover -s tests -v
+[0m⚙ [0mbackground_process status: python3 -m unittest discover -s tests -v
+[0m⚙ [0mbackground_process Logs: python3 -m unittest discover -s tests -v
+[0m⚙ [0mbackground_process status: python3 -m unittest discover -s tests -v
+[0m⚙ [0mbackground_process Logs: python3 -m unittest discover -s tests -v
+Regression suite completed with `OK`. Getting the exact test count and recording state.
+[0m
+[0m# [0mTodos
+[✓] Repair predeclared classification defects in momentum_hold_period_sensitivity.py (unreachable >=7 threshold, hold_profiles mapping) before execution
+[✓] Write independent verifier verify_momentum_hold_period_sensitivity.py (fresh walk_forward path, H=1 anchor, classification re-derivation, determinism)
+[✓] Run hold-period check to produce artifact; run verifier; run regression suite
+[•] Record classification in STATE.md / LEARNING_STATE.md, worker_progress milestone, and agent_04.json handoff
+[0m
+[0m→ [0mRead state/STATE.md[90m [offset=860, limit=120][0m
+[0m→ [0mRead state/STATE.md[90m [offset=1500, limit=90][0m
+[0m
+[0m← [0mEdit state/STATE.md
+Index: /home/runner/work/X/X/state/STATE.md
+===================================================================
+--- /home/runner/work/X/X/state/STATE.md
++++ /home/runner/work/X/X/state/STATE.md
+@@ -1572,8 +1572,55 @@
+ Caveat carried forward: the engine's symmetric-slippage convention means
+ this is a commission-cost stress only; an adverse-slippage cost model is a
+ separate framework change and was out of scope for this bounded task.
+ 
++## Current activation (momentum holding-period sensitivity + signal-definition repair — campaign R-002, 49059323914 agent 04)
++
++Executed the predeclared holding-period sensitivity for lookback-5 momentum
++(holds {1,2,3,5}, 10-asset universe, matched coin-flip null, walk-forward
++regime-stability gate): check `research/checks/momentum_hold_period_sensitivity.py`,
++independent verifier `research/checks/verify_momentum_hold_period_sensitivity.py`,
++artifact `state/check_artifacts/momentum_hold_period_sensitivity_results.json`.
++Manifest 10/10 OK, preflight PASSED, leakage PASS (AMZN/JPM turnover declines
++907x->454x with hold, as expected), determinism r1==r2. Independent verification:
++Gate 1 (AMZN/JPM fresh walk_forward + null) MATCH on all 8 cells; Gate 2 (all 10
++assets x 4 holds, fresh medians/nulls + regenerated verdicts) MATCH on all 40
++cells; Gate 3 H=1 identity MATCH; Gate 4 classification re-derived MATCH;
++determinism identical. Regression suite: 168/168 pass.
++
++CRITICAL FRAMEWORK FINDING (discovered during execution, repaired before the
++recorded run): `research/backtest/regime_stability.py::momentum_signals` and
++`mean_reversion_signals` computed `mean(log(price))` -- a price LEVEL, positive
++whenever price > 1 -- instead of the lookback log-return
++`log(closes[i]/closes[i-lookback])`. Empirically, the framework momentum signal
++was constant-long on 4460/4465 bars (short=0) and the "falsified" reversal class
++constant-short; the two "-0.99 correlation" classes were the same always-on
++construction with opposite signs. The documented definition (sign of the
++previous 5-day return) is now implemented in both functions. CONSEQUENCE: the
++prior momentum admission (candidate positive evidence, 7/10 REGIME_STABLE),
++its lookback/horizon/cost qualifications, and the reversal FALSIFIED verdict
++were all generated under the defective definition and are NOT valid evidence
++for the directional signals; they remain in the record as invalidated artifacts
++and must be re-derived under the corrected definition before admission. See
++`state/LEARNING_STATE.md` frontier rows for the invalidation notes.
++
++Corrected-definition holding-period result: NO positive edge at any hold
++(HORIZON_DESTROYED). Edge counts (REGIME_STABLE with uniformly positive
++medians) by hold: {1:0, 2:0, 3:0, 5:0}; all 10 assets NO_EDGE profile; the
++held-out H=1 replication itself shows 0 edges (hold-1 verdicts:
++REGIME_STABLE=2 assets with mixed-sign medians, CONSISTENT_WITH_NOISE=6,
++REGIME_DEPENDENT=2). The corrected short-horizon momentum bet earns nothing
++beyond the coin-flip null on this universe at any predeclared hold. The
++bounded task therefore closes: the qualified momentum effect does not survive
++holding-period variation because, under the corrected signal definition, there
++is no qualified effect to survive. (Classification threshold repaired
++pre-execution: the as-written `>=7` HORIZON_STABLE rule was unreachable --
++the H=1 uniformly-positive count under the prior definition was 6; recorded in
++the check docstring. A segment-rebuild wiring defect in the first corrected
++run -- `stress_segments`' `parameter_sweep` rebuilding signals on
++segment-local closes -- was repaired to the full-series-then-sliced
++construction and re-verified; see the check docstring.)
++
+ ---
+ 
+ ## Evidence standard
+ 
+
+[0m
+[0m→ [0mRead state/LEARNING_STATE.md[90m [offset=1, limit=40][0m
+[0m
+[0m← [0mEdit state/LEARNING_STATE.md
+Index: /home/runner/work/X/X/state/LEARNING_STATE.md
+===================================================================
+--- /home/runner/work/X/X/state/LEARNING_STATE.md
++++ /home/runner/work/X/X/state/LEARNING_STATE.md
+@@ -9,9 +9,9 @@
+ - **Expected Effect:** Fewer equivalent experiments and more information gained per unit of worker time.
+ - **Anti-gaming Constraint:** Do not tune to OOS results or treat experiment count, positive results, runtime, or commits as learning. Prefer reliable negative conclusions.
+ - **Observed Effect:** The frontier-first contract is now operative and demonstrated across four new-signal-class cells: activation 37263008074 selected the DEFERRED short-horizon return-reversal cell, executed it with a complete test + independent-verifier pair, and closed it FALSIFIED; this activation (37304873966) selected the next deferred cell (cross-sectional relative strength), executed it end-to-end (manifest, preflight, leakage, regime gate, concentration gate, perturbation sweep), repaired four implementation defects found during execution (off-by-one in synthetic spread loops, missing export, engine-path warmup/compounding mismatch fixed via per-fold constant-share signals, and three sweep/determinism bugs), and closed it FALSIFIED; the following activation (37314710995) selected the next deferred cell (volatility targeting), executed it end-to-end through the same regime + concentration + perturbation-sweep gates with an engine-path cross-check and an independent verifier, wrote check + verifier cleanly with no execution-time defects, and closed it FALSIFIED with uniformly negative figures; activation 37318950814 selected the next deferred cell (momentum: go LONG the previous N-day return), executed it end-to-end (manifest, preflight, leakage, regime gate + 10-asset sweep, synthetic sweep, determinism) and independently verified it (fresh `walk_forward` recomputation MATCH on all per-asset/universe medians and verdicts), closing it SUPPORTED with a REGIME_STABLE positive edge in 7/10 of the universe; and the current activation (37361000967) extended the momentum cell with a real-data lookback sweep (lookback 3 / 5 / 10) across all 10 collected tickers through the walk-forward regime-stability gate with a matched coin-flip null, verified the artifact through three independent gates (fresh `walk_forward` + `noise_benchmark` recomputation MATCH on AMZN/JPM; lookback-5 column cross-consistency vs the prior `momentum_results.json` MATCH on all 10 tickers; robustness verdicts re-derived from the artifact reproduce for all assets), found the lookback=5 edge is lookback-robust for 6/10 assets and 0/10 lookback-sensitive, and admitted momentum to the evidence base as candidate positive evidence.
+ - **Decision: RETAIN (verified)** — the frontier-first selection produced a clean ordering (MA crossover -> reversal -> CSRS -> volatility targeting -> momentum), each cell closed with a decisive verdict and no equivalent re-tests; three cells closed FALSIFIED (negative evidence, as expected) but the momentum cell closed SUPPORTED with a genuine positive edge that survived the regime gate, the independent-verification gate, and a post-hoc engine-asymmetry investigation (the apparent reversal/momentum magnitude asymmetry was shown to be an engine warmup+train compounding artifact that understates rather than fakes the momentum edge); the current activation (37361000967) then tested the remaining lookback-robustness question on REAL data and found the edge persists across lookback 3/5/10 for 6/10 assets with 0 lookback-sensitive cases, this activation (current) completed the momentum-boundary review: the cross-sectional-momentum artifact (lookback 63) reproduced exactly via an independent engine walk-forward + coin-flip null path (post-repair verifier: all recomputations MATCH, including baseline null -0.013), verdict FALSIFIED (CONSISTENT_WITH_NOISE; 9/10 sub-universes CONSISTENT_WITH_NOISE, 1/10 REGIME_DEPENDENT (JNJ, dispersion > 2x null), 1/10 REGIME_STABLE (XOM, small positive stable edge); full-universe spread median +0.002 within null tol +0.0305, concentration NO_EDGE, perturbation sweep CONSISTENT_WITH_NOISE). The frontier-first delta remains RETAIN (verified): both momentum boundary cells were tested once, decisively, and independently, with no equivalent re-tests.
+-- **Next:** the cost-sensitivity qualification recommended here has now been executed (campaign R-001, run 49059323914): lookback 3/5/10 momentum under the repository realistic cost model x{0,1,2,5} with matched null — the six zero-cost ROBUST assets (AAPL, MSFT, GOOGL, AMZN, META, TSLA) all retain a positive REGIME_STABLE edge at 1x and 2x on >=2 lookbacks (COST_ROBUST=6), JPM is COST_SENSITIVE, NVDA/JNJ/XOM COST_FRAGILE; independently verified (fresh walk_forward MATCH, cost-plumbing monotonicity, 30/30 zero-cost anchor vs lookback sweep, verdicts reproducible, determinism identical; 168/168 tests). The momentum admission's cost qualification is closed under the repo cost model, with one recorded caveat: the engine's symmetric slippage makes this a commission-only stress. Next candidates from the queue (R-002 holding-period robustness, R-003 predeclared volatility gate) remain the highest-value qualifications of the momentum evidence.
++- **Next:** R-002 holding-period robustness has now been executed (campaign run 49059323914, agent 04): fixed lookback-5 momentum, holds {1,2,3,5}, with a matched coin-flip null — under the CORRECTED signal definition (see invalidation note below) there is no positive edge at any hold (HORIZON_DESTROYED; edge counts {1:0,2:0,3:0,5:0}), independently verified (MHIP). CRITICAL: the framework momentum/reversal signals computed `mean(log(price))` (a level) instead of the lookback log-return, i.e. constant-long/constant-short constructions; the prior momentum admission (ADMITTED AS CANDIDATE POSITIVE EVIDENCE), its lookback/horizon-gap/cost qualifications, and the reversal FALSIFIED verdict were generated under that defective definition and are INVALIDATED as evidence for the directional signals (retained in the record as invalidated artifacts; re-derivation under the corrected definition is required before any admission). Queue consequences: R-003 (volatility gate on the qualified effect) and R-005 (sizing on the qualified signal) presuppose a qualified effect that no longer exists and should be re-scoped or closed by the controller; R-006 (adverse-slippage repair) remains valid framework work but its cost-grid re-run presupposes the old admission. Next bounded action: re-derive the corrected-definition H=1 momentum cell (lookback 5, hold 1) with its own independent verifier -- or, equivalently, treat the corrected H=1 column of the R-002 artifact as that re-derivation once the controller confirms the invalidation -- then select the next frontier cell.
+ 
+ ## Research frontier
+ 
+ | Area / hypothesis | Status | Evidence / reason | Next bounded action |
+
+[0m
+Updating LEARNING_STATE.md: the Next line, an invalidation note for the affected frontier rows, and a learning-history row.
+[0m← [0mEdit state/LEARNING_STATE.md
+Index: /home/runner/work/X/X/state/LEARNING_STATE.md
+===================================================================
+--- /home/runner/work/X/X/state/LEARNING_STATE.md
++++ /home/runner/work/X/X/state/LEARNING_STATE.md
+@@ -23,9 +23,9 @@
+ | MA(20/60) edge concentrated in the 2009-2013 regime (AMZN, JPM) | FALSIFIED | Deep-dive: REGIME_DEPENDENT; the edge lives in one historical regime mix and reverses/disappears later | None |
+ | Turbulent-only MA filter (signals active only in turbulent segments) rescues the edge | FALSIFIED | Still REGIME_DEPENDENT (AMZN dispersion +0.086 unchanged; JPM +0.045 vs 9x the null) | None |
+ | Regime-adaptive MA (fast 10/30 in turbulent, standard 20/60 in calm) rescues a REGIME_STABLE edge | FALSIFIED (activation 37260572520) | AMZN -> CONSISTENT_WITH_NOISE (edge killed); JPM -> REGIME_DEPENDENT (+0.034); universe: CWN=5, REGIME_STABLE=4, REGIME_DEPENDENT=1 (JPM); independently recomputed via fresh `walk_forward` path — all six figures MATCH to 3 decimals | None |
+ | A past-only volatility classifier can separate the 2009-2013 "good" turbulent regime from the 2022-2026 "bad" turbulent regime | FALSIFIED | Both periods carry the identical "turbulent" label; a volatility-based timing rule cannot harvest the 2009-2013 edge | Defer: requires richer regime features (cross-sectional, macro, liquidity) |
+-| Short-horizon return reversal (mean-reversion signal) on collected data | FALSIFIED (executed, 37263008074) | Mechanical 1-day reversal bet (short the previous 5-day return): negative median walk-forward log returns in every segment of all 10 collected assets; perturbation sweep (lookback 3/5/10) flat on the coin-flip null ([0.003, 0.003, 0.003] vs -0.001); universe verdict counts CONSISTENT_WITH_NOISE=0/REGIME_STABLE=6/REGIME_DEPENDENT=4 with no positive edge anywhere; independently recomputed and deterministic. Verdict recorded in state/STATE.md. | None — cell closed FALSIFIED |
++| Short-horizon return reversal (mean-reversion signal) on collected data | FALSIFIED (executed, 37263008074) — INVALIDATED 49059323914 agent 04 (signal-definition defect; re-derivation required) | Mechanical 1-day reversal bet (short the previous 5-day return): negative median walk-forward log returns in every segment of all 10 collected assets; perturbation sweep (lookback 3/5/10) flat on the coin-flip null ([0.003, 0.003, 0.003] vs -0.001); universe verdict counts CONSISTENT_WITH_NOISE=0/REGIME_STABLE=6/REGIME_DEPENDENT=4 with no positive edge anywhere; independently recomputed and deterministic. Verdict recorded in state/STATE.md. INVALIDATION NOTE (49059323914 agent 04): `mean_reversion_signals` computed `mean(log(price))` (positive whenever price > 1), i.e. constant-short on 4460/4465 bars on AMZN -- the "uniformly negative reversal" was an always-on short construction, not the directional reversal bet. The FALSIFIED verdict is invalid as evidence about directional reversal and must be re-derived under the corrected definition `log(closes[i]/closes[i-lookback])`. | None — cell closed FALSIFIED (verdict invalid; re-derivation candidate) |
+ | Cross-sectional relative strength (long top-3 / short bottom-3 by 20-day lookback return, rank-based) on collected data | FALSIFIED (executed, 37304873966) | Full universe: segment medians calm -0.027, turbulent -0.013 vs null -0.067 / +0.017; CONSISTENT_WITH_NOISE (dispersion +0.010 vs null +0.059, < 2x); per-asset drop-one: CWN=9, REGIME_STABLE=1 (NVDA, negative medians, not an edge), REGIME_DEPENDENT=0; concentration NO_EDGE (median -0.013 within null tol +0.030); synthetic sweep baseline -0.001 vs null +0.009 within fixed 0.05, sweep-level CONSISTENT_WITH_NOISE; engine-path cross-check MATCH on every fold, determinism r1==r2 across two full runs. | None — cell closed FALSIFIED |
+ | Volatility targeting (vol-normalized sizing / long low-vol short high-vol) on collected data | FALSIFIED (executed, 37314710995) | Full-universe spread median -0.084: every segment of every asset shows a negative median walk-forward log return; regime gate medians calm -0.081, turbulent -0.056 vs null calm +0.017, turbulent +0.074; REGIME_STABLE describes stability of *losses* (dispersion +0.018 < 2x null +0.040), not an edge; per-sub-universe verdicts CONSISTENT_WITH_NOISE=1 (TSLA, both segments negative), REGIME_STABLE=9 (uniformly negative), REGIME_DEPENDENT=0 — no positive edge anywhere; synthetic sweep CONSISTENT_WITH_NOISE (baseline +0.001 vs null -0.002, within sample-calibrated tol +0.007); engine-path cross-check MATCH on every segment, determinism r1==r2 across two full runs; independently recomputed and MATCH | None — cell closed FALSIFIED |
+ | Momentum (long the previous 5-day return, hold 1 day, daily rebalance) on collected data |
+ | Momentum: longer-horizon generalization (lookback 20 / 60) | TESTED (activation 37394344201, 2026-10-06) | Lookback-5 momentum (7/10 REGIME_STABLE) was admitted as candidate positive evidence. A longer-horizon sweep (lookback 20 and 60) was executed with three independent paths: (1) `momentum_longer_horizon.py` -- lookback-20 REGIME_STABLE=6 / lookback-60 REGIME_STABLE=4 across the 10-asset universe; horizon-robustness ROBUST=3 (AAPL, AMZN, JPM), SENSITIVE=3 (GOOGL, META, TSLA), NO_EDGE=4 (MSFT, NVDA, JNJ, XOM); determinism r1==r2. (2) `verify_momentum_longer_horizon.py` -- Gate 1 fresh walk_forward + noise_benchmark recomputation of AMZN/JPM MATCH; Gate 2 fresh medians/nulls for all 10 assets + regenerated regime/horizon verdicts MATCH; Gate 3 determinism identical. (3) `momentum_horizon_gap_analysis.py` -- null-dispersion-robust recharacterization (independent fresh path): candidate per-segment medians are IDENTICAL across lookback 20 and 60 for all 10 assets; every asset keeps positive candidate-vs-null gaps in all segments at both lookbacks (2/3 segments for NVDA); determinism identical. Key finding: the apparent 60-day verdict "degradation" (4/10 REGIME_STABLE at 60 vs 6/10 at 20) is entirely a coin-flip-null dispersion artifact -- the null dispersion varies wildly with lookback (e.g. TSLA 0.603 -> 0.013, GOOGL 0.034 -> 0.006, NVDA 0.022 -> 0.132) rather than an edge decay; the momentum edge is horizon-stable in magnitude. Decision: the momentum cell (lookback 5) remains ADMITTED AS CANDIDATE POSITIVE EVIDENCE, now qualified: the edge generalizes to the 60-day horizon in magnitude; the regime-stability verdict at 60-day is reported as null-dispersion-sensitive. | None -- cell closed TESTED; momentum admission now qualified with the horizon finding. |
+
+[0m
+[0m→ [0mRead state/LEARNING_STATE.md[90m [offset=56, limit=14][0m
+[0m✗ [0mEdit state/LEARNING_STATE.md failed
+[91m[1mError: [0mCould not find oldString in the file. It must match exactly, including whitespace, indentation, and line endings.
+[0m
+[0m← [0mEdit state/LEARNING_STATE.md
+Index: /home/runner/work/X/X/state/LEARNING_STATE.md
+===================================================================
+--- /home/runner/work/X/X/state/LEARNING_STATE.md
++++ /home/runner/work/X/X/state/LEARNING_STATE.md
+@@ -57,8 +57,10 @@
+ | 37318950814 (2026-10-05) | Execute the momentum frontier cell (the competing hypothesis to the uniformly-negative reversal class: go LONG instead of SHORT the previous 5-day return) | VERIFIED: framework function `momentum_signals` added + exported; check ran end-to-end (manifest 10/10 OK, preflight passed, leakage PASS on AMZN/JPM, regime gate + 10-asset universe sweep + synthetic perturbation sweep + determinism); independent verifier MATCH on all per-asset/universe medians and verdicts + determinism r1==r2; 134/134 regression tests pass post-edit. Verdict: SUPPORTED — REGIME_STABLE uniformly-positive edge in 7/10 assets (AAPL, MSFT, GOOGL, AMZN, META, NVDA, TSLA); 2/10 CONSISTENT_WITH_NOISE (JNJ, XOM); 1/10 REGIME_DEPENDENT (JPM). The a-priori falsification prediction was REJECTED: momentum mirrors the falsified reversal class with opposite sign (reversal lost everywhere; momentum wins 7/10), internally consistent with a genuine short-horizon positive return autocorrelation; internal check confirmed reversal and momentum daily P&Ls are strongly negatively correlated (-0.99) on identical folds, and the warmup+train equity compounding understates (never fakes) the edge, so the reported medians are a conservative lower bound. Caveat: the synthetic perturbation sweep baseline matches the null (CONSISTENT_WITH_NOISE) because the synthetic generator (regime-switching GBM, no return autocorrelation) contains no momentum structure — the sweep is a tooling-validity check, not an edge-robustness test for momentum; real-data regime-stability is the operative robustness evidence. | One signal class closed SUPPORTED instead of FALSIFIED — the first positive candidate of this series, independently verified and deterministic; the framework labels it correctly as REGIME_STABLE (uniformly positive) rather than REGIME_STABLE_LOSS; momentum is the first class to survive the regime-stability gate with a positive edge on this universe | UNVERIFIED (process delta) — the frontier-first selection operated (momentum was the recorded next hypothesis family) and produced a decisive non-falsified verdict, but the strategy-delta decision must be reconsidered in the next activation because the search direction's four original signal classes were all falsified and momentum now survives — the frontier is no longer exhausted, and the next frontier decision (admit momentum vs extend momentum testing) has not yet been recorded |
+ | 37394344201 (2026-10-06) | Execute the longer-horizon momentum frontier cell (lookback 20/60) through the same regime + independent-verification gates; then a null-dispersion-robust gap recharacterization | VERIFIED: (1) `momentum_longer_horizon.py` executed end-to-end (manifest 10/10 OK, PREFLIGHT PASSED, leakage PASS on AMZN/JPM): lookback-20 verdict counts REGIME_STABLE=6 / lookback-60 REGIME_STABLE=4; horizon-robustness ROBUST=3, SENSITIVE=3, NO_EDGE=4; determinism r1==r2; artifact written. (2) `verify_momentum_longer_horizon.py` executed: Gate 1 fresh walk_forward + noise_benchmark (AMZN/JPM lookbacks 20/60) MATCH; Gate 2 fresh medians/nulls for all 10 assets + regenerated regime/horizon verdicts MATCH; Gate 3 determinism identical. (3) `momentum_horizon_gap_analysis.py` executed: independent gap recharacterization -- candidate medians identical across lookbacks for all 10 assets, positive gaps in all segments at both horizons for every asset (2/3 for NVDA); determinism identical. 134/134 regression tests pass. Key finding: the momentum edge is horizon-stable in magnitude; the regime-stability verdicts at 60-day are null-dispersion-sensitive, not evidence of edge decay. | A positive candidate admission (lookback 5) is now qualified and strengthened by the horizon sweep: short-horizon momentum survives at the 60-day horizon in magnitude, and the framework's regime-stability verdict at longer lookbacks is reported with a null-dispersion caveat. Frontier-first selection operated correctly and closed the cell with a decisive, independently-verified nuanced verdict. | RETAIN (frontier-first delta demonstrated a fifth time: right cell selected, executed through the full gate stack, and closed with a decisive, independently-verified nuanced verdict) |
+ | 37414038601 (2026-10-06) | Execute the 20-day breakout continuation frontier cell (a genuinely new signal class: long when the close exceeds the highest close of the preceding 20 trading days; hold 1 day; daily rebalance) on the collected universe through the full gate stack | VERIFIED: check ran end-to-end (manifest 10/10 OK, preflight PASSED, leakage PASS on AMZN/JPM + equity-fill audit, regime-stability gate across all 10 tickers with a matched coin-flip null, bounded lookback sensitivity {5, 10, 20}, determinism r1==r2); independent verifier executed — Gate 1 (AMZN/JPM fresh walk_forward + noise_benchmark, lookbacks 5/10/20) MATCH, Gate 2 (all-asset fresh medians/nulls + regenerated regime/sensitivity verdicts from unrounded values) MATCH, Gate 3 determinism identical; 161/161 regression tests pass (156 existing + 5 new `breakout_signals` unit tests); new framework function `regime_stability.py::breakout_signals` and its export verified. Verdict: FALSIFIED — the breakout filter produces no robust edge: lookback-5 REGIME_STABLE=3 / CONSISTENT_WITH_NOISE=7, lookback-10 REGIME_STABLE=1 / CONSISTENT_WITH_NOISE=8 / REGIME_DEPENDENT=1, lookback-20 (canonical) REGIME_STABLE=1 / CONSISTENT_WITH_NOISE=9; sensitivity verdicts ROBUST=1 (TSLA, edges at lookbacks 5 and 20), SENSITIVE=2 (AAPL @5, NVDA @10), NO_EDGE=7. The small positive verdicts (AAPL @5, TSLA @5/@20, NVDA @10) are absent from the momentum-asset list (MSFT/GOOGL/AMZN/META show NO_EDGE) and are non-lookback-robust. The result matches the a-priori prediction (noise-like in most assets; small positive verdicts only among momentum assets) and closes the genuinely-new-signal-class frontier cell as FALSIFIED. | One genuinely new signal class tested and decisively closed (FALSIFIED) with full independent verification; frontier-first selection operated correctly a sixth time | RETAIN (frontier-first delta demonstrated: right cell selected, executed through the full gate stack, and closed with a decisive, independently-verified verdict) |
+ 
++| 49059323914 agent 04 (R-002 holding-period sensitivity) | Execute the predeclared hold-grid test on lookback-5 momentum; during execution, audit the signal definition and repair defects before recording results | VERIFIED (corrected-definition run): manifest 10/10 OK, preflight PASSED, leakage PASS, determinism r1==r2; independent verifier Gate 1 (AMZN/JPM x holds) MATCH, Gate 2 (all 10 assets x 4 holds) MATCH, Gate 3 H=1 identity MATCH, Gate 4 classification re-derived MATCH; 168/168 tests pass. FINDING: framework `momentum_signals`/`mean_reversion_signals` computed `mean(log(price))` (constant-long/short on 4460/4465 bars), repaired to the lookback log-return `log(closes[i]/closes[i-lookback])`; a `stress_segments` segment-rebuild wiring defect (per-segment parameter_sweep restarts warmup/hold phase) was found by the verifier and repaired to full-series-then-sliced. Result under corrected definition: HORIZON_DESTROYED (edge counts {1:0,2:0,3:0,5:0}); prior momentum admission + reversal falsification INVALIDATED as evidence for the directional signals. | The temporal-robustness question is answered in the strongest possible form: under the corrected definition there is no qualified effect at any hold, so the single-point-timing-artifact concern is moot -- the prior admission was a signal-definition artifact. Downstream tasks presupposing the admission (R-003 volatility gate, R-005 sizing) lose their premise and should be re-scoped or closed by the controller. | RETAIN (frontier-first delta demonstrated a seventh time: right cell selected; execution-time audit caught a load-bearing framework defect that the independent verifier confirmed; negative/invalidation evidence preserved) |
++
+ ## Learning rules
+ 
+ 1. One substantive activation should normally choose one primary strategy delta.
+ 2. A repeated experiment requires a new hypothesis, diagnostic purpose, materially new data, independent verification need, or different information objective.
+
+[0m
+[0m← [0mEdit state/LEARNING_STATE.md
+Index: /home/runner/work/X/X/state/LEARNING_STATE.md
+===================================================================
+--- /home/runner/work/X/X/state/LEARNING_STATE.md
++++ /home/runner/work/X/X/state/LEARNING_STATE.md
+@@ -26,9 +26,9 @@
+ | A past-only volatility classifier can separate the 2009-2013 "good" turbulent regime from the 2022-2026 "bad" turbulent regime | FALSIFIED | Both periods carry the identical "turbulent" label; a volatility-based timing rule cannot harvest the 2009-2013 edge | Defer: requires richer regime features (cross-sectional, macro, liquidity) |
+ | Short-horizon return reversal (mean-reversion signal) on collected data | FALSIFIED (executed, 37263008074) — INVALIDATED 49059323914 agent 04 (signal-definition defect; re-derivation required) | Mechanical 1-day reversal bet (short the previous 5-day return): negative median walk-forward log returns in every segment of all 10 collected assets; perturbation sweep (lookback 3/5/10) flat on the coin-flip null ([0.003, 0.003, 0.003] vs -0.001); universe verdict counts CONSISTENT_WITH_NOISE=0/REGIME_STABLE=6/REGIME_DEPENDENT=4 with no positive edge anywhere; independently recomputed and deterministic. Verdict recorded in state/STATE.md. INVALIDATION NOTE (49059323914 agent 04): `mean_reversion_signals` computed `mean(log(price))` (positive whenever price > 1), i.e. constant-short on 4460/4465 bars on AMZN -- the "uniformly negative reversal" was an always-on short construction, not the directional reversal bet. The FALSIFIED verdict is invalid as evidence about directional reversal and must be re-derived under the corrected definition `log(closes[i]/closes[i-lookback])`. | None — cell closed FALSIFIED (verdict invalid; re-derivation candidate) |
+ | Cross-sectional relative strength (long top-3 / short bottom-3 by 20-day lookback return, rank-based) on collected data | FALSIFIED (executed, 37304873966) | Full universe: segment medians calm -0.027, turbulent -0.013 vs null -0.067 / +0.017; CONSISTENT_WITH_NOISE (dispersion +0.010 vs null +0.059, < 2x); per-asset drop-one: CWN=9, REGIME_STABLE=1 (NVDA, negative medians, not an edge), REGIME_DEPENDENT=0; concentration NO_EDGE (median -0.013 within null tol +0.030); synthetic sweep baseline -0.001 vs null +0.009 within fixed 0.05, sweep-level CONSISTENT_WITH_NOISE; engine-path cross-check MATCH on every fold, determinism r1==r2 across two full runs. | None — cell closed FALSIFIED |
+ | Volatility targeting (vol-normalized sizing / long low-vol short high-vol) on collected data | FALSIFIED (executed, 37314710995) | Full-universe spread median -0.084: every segment of every asset shows a negative median walk-forward log return; regime gate medians calm -0.081, turbulent -0.056 vs null calm +0.017, turbulent +0.074; REGIME_STABLE describes stability of *losses* (dispersion +0.018 < 2x null +0.040), not an edge; per-sub-universe verdicts CONSISTENT_WITH_NOISE=1 (TSLA, both segments negative), REGIME_STABLE=9 (uniformly negative), REGIME_DEPENDENT=0 — no positive edge anywhere; synthetic sweep CONSISTENT_WITH_NOISE (baseline +0.001 vs null -0.002, within sample-calibrated tol +0.007); engine-path cross-check MATCH on every segment, determinism r1==r2 across two full runs; independently recomputed and MATCH | None — cell closed FALSIFIED |
+-| Momentum (long the previous 5-day return, hold 1 day, daily rebalance) on collected data |
++| Momentum (long the previous 5-day return, hold 1 day, daily rebalance) on collected data — INVALIDATED 49059323914 agent 04 (signal-definition defect; see Next-line note) |
+ | Momentum: longer-horizon generalization (lookback 20 / 60) | TESTED (activation 37394344201, 2026-10-06) | Lookback-5 momentum (7/10 REGIME_STABLE) was admitted as candidate positive evidence. A longer-horizon sweep (lookback 20 and 60) was executed with three independent paths: (1) `momentum_longer_horizon.py` -- lookback-20 REGIME_STABLE=6 / lookback-60 REGIME_STABLE=4 across the 10-asset universe; horizon-robustness ROBUST=3 (AAPL, AMZN, JPM), SENSITIVE=3 (GOOGL, META, TSLA), NO_EDGE=4 (MSFT, NVDA, JNJ, XOM); determinism r1==r2. (2) `verify_momentum_longer_horizon.py` -- Gate 1 fresh walk_forward + noise_benchmark recomputation of AMZN/JPM MATCH; Gate 2 fresh medians/nulls for all 10 assets + regenerated regime/horizon verdicts MATCH; Gate 3 determinism identical. (3) `momentum_horizon_gap_analysis.py` -- null-dispersion-robust recharacterization (independent fresh path): candidate per-segment medians are IDENTICAL across lookback 20 and 60 for all 10 assets; every asset keeps positive candidate-vs-null gaps in all segments at both lookbacks (2/3 segments for NVDA); determinism identical. Key finding: the apparent 60-day verdict "degradation" (4/10 REGIME_STABLE at 60 vs 6/10 at 20) is entirely a coin-flip-null dispersion artifact -- the null dispersion varies wildly with lookback (e.g. TSLA 0.603 -> 0.013, GOOGL 0.034 -> 0.006, NVDA 0.022 -> 0.132) rather than an edge decay; the momentum edge is horizon-stable in magnitude. Decision: the momentum cell (lookback 5) remains ADMITTED AS CANDIDATE POSITIVE EVIDENCE, now qualified: the edge generalizes to the 60-day horizon in magnitude; the regime-stability verdict at 60-day is reported as null-dispersion-sensitive. | None -- cell closed TESTED; momentum admission now qualified with the horizon finding. |
+  ADMITTED AS CANDIDATE POSITIVE EVIDENCE (executed 37318950814; lookback-sweep verification 37361000967) | Mechanical 1-day-ahead bet LONG the previous 5-day return: uniformly POSITIVE segment medians in 7/10 assets and REGIME_STABLE (regime-stable across blocks): AAPL [+0.071, +0.054, +0.092, +0.069], MSFT [+0.052, +0.072], GOOGL [+0.069, +0.071, +0.101], AMZN [+0.065, +0.076, +0.077], META [+0.073, +0.067, +0.042], NVDA [-0.038, +0.013, +0.100], TSLA [+0.132, +0.016, +0.107]; 2/10 CONSISTENT_WITH_NOISE (JNJ [+0.050, +0.046], XOM [+0.018, +0.037] — small positive, at the noise threshold); 1/10 REGIME_DEPENDENT (JPM [+0.113, +0.044, +0.083], dispersion +0.028 > 2x null +0.012). The result is the exact opposite of the falsified reversal class (reversal lost everywhere; momentum wins 7/10), internally consistent with a genuine short-horizon positive return autocorrelation (documented momentum anomaly). Independent verifier MATCH on all per-asset/universe medians and verdicts; determinism asserted; 134/134 regression tests pass. Lookback-sweep verification (37361000967): real-data lookback sweep 3/5/10 across all 10 collected tickers through the walk-forward regime-stability gate with a matched coin-flip null; the lookback=5 medians/nulls/verdicts reproduce the 37318950814 artifact exactly (cross-consistency gate); fresh walk_forward + noise_benchmark recomputation MATCH on AMZN/JPM; robustness verdicts re-derived from the artifact reproduce for all assets; determinism identical. Outcome: 6/10 assets lookback-ROBUST (positive REGIME_STABLE edge at >=2 lookbacks; MSFT/GOOGL/AMZN/META/TSLA at all three lookbacks), 0/10 lookback-SENSITIVE, 4/10 NO_EDGE. The NO_EDGE group = NVDA (uniformly negative medians across lookbacks, stable losses), JPM (REGIME_DEPENDENT but no robust positive edge), JNJ/XOM (small positives within the noise band). The remaining UNVERIFIED gap — real-data lookback parameter sensitivity — is closed: the momentum edge is not a single-point lookback optimum. Gates passed: leakage, regime-stability, independent-verification, determinism, real-data lookback-robustness. Caveats stand: the edge is short-horizon and mechanical; 3/10 assets show no robust edge; the synthetic generator has no momentum structure so it cannot test momentum robustness. | Tested (37394344201): the momentum edge generalizes to lookback 20 and 60 in magnitude; the 60-day regime-stability verdicts are reported as null-dispersion-sensitive rather than indicating an edge decay. Cell closed TESTED. |
+ 
+ | Cross-sectional momentum (long top-3 / short bottom-3 by 63-day cumulative return, 1-day hold) on collected data | FALSIFIED (verified, current activation) | Independent verifier recomputed via a fresh engine walk-forward + coin-flip null path: regime gate segments/candidate medians/null medians/verdict MATCH; concentration gate (full-universe median +0.002, null tol +0.0305, best share 6.12%, NO_EDGE) MATCH; 9x4 perturbation sweep grid (36 medians candidate & null) MATCH; baseline candidate -0.014 vs null -0.013, within sample-calibrated tolerance; determinism identical. During verification a verifier defect was found and repaired (baseline_nulls populated from previous grid iteration). 9/10 sub-universes CONSISTENT_WITH_NOISE, 1/10 REGIME_DEPENDENT (JNJ, dispersion > 2x null), 1/10 REGIME_STABLE (XOM, small positive stable edge); full-universe spread median +0.002 within null tol +0.0305 (NO_EDGE concentration), sweep CONSISTENT_WITH_NOISE — no robust cross-sectional edge anywhere. | None — cell closed FALSIFIED |
+
+[0m
+[0m← [0mWrite state/worker_progress.md
+Wrote file successfully.
+[0m
+[0m← [0mWrite diag_momentum_signal_agent04.py
+Wrote file successfully.
+[0m
+[0m← [0mWrite diag_hold_paths_agent04.py
+Wrote file successfully.
+[0m
+[0m← [0mWrite state/campaign/runs/49059323914/agents/agent_04.json
+Wrote file successfully.
+[0m
+[0m→ [0mRead state/campaign/runs/49059323914/agents/agent_04.json[90m [limit=30][0m
+[0m
+[0m# [0mTodos
+[✓] Repair predeclared classification defects in momentum_hold_period_sensitivity.py (unreachable >=7 threshold, hold_profiles mapping) before execution
+[✓] Write independent verifier verify_momentum_hold_period_sensitivity.py (fresh walk_forward path, H=1 anchor, classification re-derivation, determinism)
+[✓] Run hold-period check to produce artifact; run verifier; run regression suite
+[✓] Record classification in STATE.md / LEARNING_STATE.md, worker_progress milestone, and agent_04.json handoff
+[0m
+R-002 holding-period sensitivity is complete. Decision: `VERIFIED_NEGATIVE_RESULT` (process: `RETAIN`, failure class `NONE`, task-selection observation `IMPROVED`).
+
