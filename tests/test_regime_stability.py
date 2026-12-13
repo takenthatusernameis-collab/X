@@ -570,5 +570,70 @@ class TestBreakoutSignals(unittest.TestCase):
         self.assertEqual(result.overall_verdict, r2.overall_verdict)
 
 
+class TestMomentumSignals(unittest.TestCase):
+    """Unit tests for the momentum and mean-reversion signal classes.
+
+    Contract: long (short) the previous lookback-day return. The weight at
+    bar i is the sign of log(closes[i]) - log(closes[i - lookback]) for
+    momentum, and its negation for mean reversion; neutral before the
+    lookback window. These tests lock the repaired sign-of-return formula
+    (an earlier mean(log(closes)) form was always-long/_short for prices
+    above 1 and is retained only as *_aspublished audit variants).
+    """
+
+    def _series(self):
+        # Up 100->105, down 105->100.4, up again: exercises both signs.
+        return np.array([100.0, 101.0, 102.0, 103.0, 104.0, 105.0,
+                         104.0, 103.0, 102.0, 101.0, 100.5, 101.0],
+                        dtype=np.float64)
+
+    def test_momentum_signs_follow_lookback_return(self):
+        closes = self._series()
+        sig = bt.momentum_signals(closes, lookback=3)
+        self.assertEqual(len(sig), len(closes))
+        self.assertEqual([s.weight for s in sig[:3]], [0.0, 0.0, 0.0])
+        for i in range(3, len(closes)):
+            ret = float(np.log(closes[i]) - np.log(closes[i - 3]))
+            self.assertEqual(sig[i].weight, 1.0 if ret > 0 else -1.0, msg=i)
+        # Both signs occur on this two-directional series.
+        weights = [s.weight for s in sig]
+        self.assertIn(1.0, weights)
+        self.assertIn(-1.0, weights)
+
+    def test_mean_reversion_is_exact_negation_of_momentum(self):
+        closes = self._series()
+        for lb in (3, 5, 10):
+            mom = bt.momentum_signals(closes, lookback=lb)
+            rev = bt.mean_reversion_signals(closes, lookback=lb)
+            self.assertEqual([s.weight for s in rev],
+                             [-m.weight for m in mom], msg=lb)
+
+    def test_neutral_before_window_and_short_series(self):
+        closes = np.array([100.0, 101.0, 102.0], dtype=np.float64)
+        self.assertEqual([s.weight for s in bt.momentum_signals(closes, lookback=5)],
+                         [0.0, 0.0, 0.0])
+        self.assertEqual([s.weight for s in bt.mean_reversion_signals(closes, lookback=5)],
+                         [0.0, 0.0, 0.0])
+
+    def test_past_only(self):
+        np.random.seed(1234)
+        closes = np.abs(np.random.randn(500).cumsum() + 100.0)
+        sig = bt.momentum_signals(closes, lookback=5)
+        tweaked = np.array(closes, copy=True)
+        tweaked[300] *= 2.0
+        sig_t = bt.momentum_signals(tweaked, lookback=5)
+        # Doubling bar 300 cannot affect weights at bars before 300.
+        for i in range(5, 300):
+            self.assertEqual(sig[i].weight, sig_t[i].weight, msg=i)
+
+    def test_aspublished_variants_are_constant_sign(self):
+        # Audit-only variants use mean(log(closes))>0, hence constant-sign.
+        closes = self._series()
+        mom = bt.momentum_signals_aspublished(closes, lookback=5)
+        rev = bt.mean_reversion_signals_aspublished(closes, lookback=5)
+        self.assertEqual([s.weight for s in mom], [0.0] * 5 + [1.0] * 7)
+        self.assertEqual([s.weight for s in rev], [0.0] * 5 + [-1.0] * 7)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

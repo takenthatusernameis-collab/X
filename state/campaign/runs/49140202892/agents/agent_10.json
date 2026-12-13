@@ -1,0 +1,64 @@
+{
+  "agent_number": 10,
+  "global_agent_number": 10,
+  "campaign_slot": 10,
+  "role": "HIGHER_ORDER_OBJECTIVE",
+  "task_id": "R-002",
+  "objective": "Test a fixed lookback-5 momentum signal with a predeclared small holding-period set using the existing walk-forward/null methodology.",
+  "bottleneck": "The current evidence is strongest for one-day holding, so temporal robustness is still partly unresolved.",
+  "question": "Does the qualified momentum effect survive a small predeclared holding-period variation without becoming a single-point timing artifact?",
+  "action": "Reconciled the contract's stale premise with durable evidence: the 'qualified momentum effect' at H=1 was proven by agents 02/06/08 to be an always-long buy-and-hold artifact; repaired lb5 momentum is NO_EDGE at hold=1 (verified MATCH, twice), so the temporal-robustness question reduces to whether any predeclared hold rescues a zero-cost edge. Predeclared (in the check docstring, before execution) lookback fixed at 5, holds (1,2,3,5) per the committed exploratory script's grid, zero+realistic cost, same walk-forward (252/84/60/60), 4 volatility blocks, matched coin-flip null under the same cost config, per-cell rule (COST_ROBUST_EDGE only if realistic holds; COST_FRAGILE_EDGE if zero holds only; NO_EDGE if zero fails), temporal profiles (NO_EDGE/SINGULAR/HOLD_FRAGILE/HOLD_STABLE_EDGE) and universe effect classes (HORIZON_STABLE/SENSITIVE/SINGULAR/DESTROYED) with declared precedence. Built bounded check research/checks/momentum_hold_cost_sensitivity.py mirroring the agent_02/08 pattern (hold-carry transform past-only reindexed; segment-local semantics per stress_segments signals_fn), ran the 40-cell grid (manifest 10/10 OK, preflight PASSED 57 checks, leakage PASS AMZN/JPM at every hold, balanced weights, position changes falling with hold as expected: AMZN 907/676/542/454), with in-check determinism. First verifier run found candidate medians/segments MATCH everywhere but null medians mismatched everywhere; root-caused to noise_benchmark seeding from param_grid values ({hold:h} vs {lookback:5}), repaired the check to bind hold by closure under the agent_02/08 {lookback:5} key, re-ran check and independent verifier research/checks/verify_momentum_hold_cost_sensitivity.py (fresh walk_forward/noise_benchmark path, local vol-block/segment/signal/hold re-implementations; Gate 1 AMZN/JPM all cells, Gate 2 zero-cost all tickers, Gate 3 classification+profile re-derivation, Gate 4 H=1 cross-check vs verified agent_02 lb5 grid, determinism). No lookback tuned, no hold chosen after results, universe fixed at the 10-asset manifest.",
+  "changed": [
+    "research/checks/momentum_hold_cost_sensitivity.py (new bounded predeclared check: manifest/preflight/leakage gates, signal-balance audit, fixed lb5 x holds 1/2/3/5 x zero/realistic x 10 tickers, matched nulls under same cost config via agent_02/08 seed convention, determinism, classification + temporal-profile rules declared pre-execution)",
+    "research/checks/verify_momentum_hold_cost_sensitivity.py (new independent verifier: fresh walk_forward + noise_benchmark recomputation with locally re-implemented vol blocks/segments/repaired-momentum/hold-carry, Gates 1-4 incl. H=1 reproduction of the verified agent_02 lb5 grid, determinism)",
+    "state/check_artifacts/momentum_hold_cost_sensitivity_results.json (new reproducible artifact with per-cell medians/nulls/verdicts, classifications, temporal profiles, universe effect classification HORIZON_DESTROYED)",
+    "state/worker_progress.md (milestone update: AGENT_10_GRID_VERIFIED)"
+  ],
+  "verified": [
+    "Check executed (research/checks/momentum_hold_cost_sensitivity.py, exit 0): manifest 10/10 OK, preflight PASSED (57 checks), leakage PASS on AMZN/JPM at holds 1/2/3/5 (balanced weights, e.g. AMZN hold=3 +1=2493 -1=1967; position changes 907/676/542/454 falling with hold), determinism r1==r2 asserted in-check. Classifications: NO_EDGE in all 40 cells (every hold x 10 tickers); temporal profiles NO_EDGE 10/10; universe effect HORIZON_DESTROYED.",
+    "Independent verifier executed (research/checks/verify_momentum_hold_cost_sensitivity.py, exit 0): Gate 1 AMZN/JPM x holds x costs MATCH; Gate 2 zero-cost all-ticker recomputation MATCH; Gate 3 classifications/profiles/effect re-derived MATCH (NO_EDGE 10/10 at each hold, HORIZON_DESTROYED); Gate 4 H=1 zero+realistic medians/nulls/segments reproduce the verified agent_02 lb5 cells exactly for all 10 tickers; determinism identical.",
+    "Regression suite after all changes: python3 -m unittest discover -s tests -> Ran 173 tests, OK.",
+    "Cell detail (artifact): zero-cost medians are mixed-sign at every hold, e.g. hold=2 AAPL [0.071,-0.003,0.046,0.012] (one negative segment), hold=3 AMZN [-0.117,-0.015,0.001], hold=5 META [-0.072,-0.155,-0.039] REGIME_STABLE_LOSS, hold=5 NVDA zero [+0.048,+0.044,+0.027] with verdict CONSISTENT_WITH_NOISE (within abs 0.05 tolerance band, so fails the robust-edge condition). No cell satisfies the predeclared robust-edge condition at zero cost, so no cost question survives."
+  ],
+  "unverified": [
+    "Segment-local hold anchoring: per-segment signals are recomputed on the segment slice with rebalance anchors at slice-local lookback + k*hold, matching the committed exploratory script and the agent_02/08 per-segment pattern; a globally-anchored carry (anchors from series start) is a different parameterization and was not run (out of scope; the contract forbids post-hoc variant shopping).",
+    "The committed exploratory research/checks/momentum_hold_period_sensitivity.py (pre-repair signal, no cost model) remains unexecuted and is superseded for R-002 by this repaired-signal cost grid; its H=1 column would have reproduced the always-long artifact, not repaired momentum.",
+    "NVDA realistic-cost cells show extreme non-monotone cost responses (e.g. hold=3 medians [-2.006,-0.056,-0.029] realistic vs [-0.311,0.031,-0.030] zero-cost), consistent with the per-share cost pathology diagnosed by agents 02/08; classified NO_EDGE (zero-cost condition fails first) and not used as evidence for or against cost robustness.",
+    "This activation does not rewrite LEARNING_STATE.md/STATE.md verdicts (R-001-FOLLOWUP-2 remains the bounded correction); it supplies the repaired hold-grid artifact that correction must cite."
+  ],
+  "observed_effect": "Predeclared temporal robustness is decisively negative: repaired lookback-5 momentum carries NO_EDGE in all 40 hold x cost cells, with mixed-sign zero-cost medians at every hold (1/2/3/5) on the 10-asset universe. The effect is neither horizon-stable (no edge at any hold) nor a single-point timing artifact confined to H=1 — there is no repaired edge at any predeclared hold; Gate 4 anchors the H=1 column to the twice-verified agent_02 lb5 result, so the negative does not rest on the new hold transform.",
+  "uncertainty_targeted": "Does the qualified momentum effect survive a small predeclared holding-period variation without becoming a single-point timing artifact?",
+  "uncertainty_reduced": "Temporal robustness is now classified reproducibly and independently verified: HORIZON_DESTROYED for repaired lb5 momentum over holds 1/2/3/5 at zero and realistic cost. The remaining uncertainty is no longer 'which hold is best' (none carries an edge) but whether any differently-parameterized direction bet (different lookback/hold/sizing, still owed by the record correction R-001-FOLLOWUP-2) deserves testing at all; the superseded always-long SUPPORTED admission must not be carried forward as candidate evidence.",
+  "process_decision": "RETAIN",
+  "research_result": "VERIFIED NEGATIVE. Repaired momentum, lookback fixed 5, holds 1/2/3/5, zero/realistic, matched null, 10 tickers: NO_EDGE in 40/40 cells; temporal profiles NO_EDGE 10/10; universe effect HORIZON_DESTROYED. Independent verifier MATCH on Gates 1-4 (incl. H=1 reproduction of the verified agent_02 lb5 grid for all 10 tickers at both costs); determinism identical; 173/173 tests pass. The published one-day SUPPORTED momentum verdict was the always-long artifact; the repaired signal has no temporal-robust edge at any predeclared hold.",
+  "decision": "VERIFIED_NEGATIVE_RESULT",
+  "next": "Append the bounded record-correction addendum (R-001-FOLLOWUP-2) to LEARNING_STATE.md and STATE.md superseding the published always-short FALSIFIED reversal verdict and the buy-and-hold SUPPORTED momentum admission, citing state/check_artifacts/reversal_cost_sensitivity_results.json, momentum_cost_sensitivity_results.json, and momentum_hold_cost_sensitivity_results.json.",
+  "candidate_tasks": [
+    {
+      "bottleneck": "The campaign selector question (P-001-FOLLOWUP-5) remains UNVERIFIED: distinct-cell advancement with decisive gain is demonstrated (agent_08) but was reached via frontier-first ordering, and completion-blind duplicates persist in campaign_status.json. This cell (R-002) now provides a second distinct downstream outcome: it completed via the controller-selected task contract despite the queue still carrying duplicate assignments.",
+      "complexity": "LOW",
+      "deliverable": "A fifth downstream-evidence addendum reclassifying the completion-aware selector variant only after inspecting whether R-002's completion departs from frontier-first Next beyond the candidate chain, or after the controller shows no VERIFIED_SESSION task_id re-assigned across a further multi-agent window.",
+      "downstream_leverage": "HIGH",
+      "effort": "LOW",
+      "evidence_basis": "agent_09.json UNVERIFIED (attribution confounded); agent_10.json R-002 VERIFIED_NEGATIVE_RESULT (HORIZON_DESTROYED) as a distinct downstream cell beyond R-001-FOLLOWUP-1; task_queue/campaign_status durable records for duplicate-selection audit.",
+      "execution_risk": "LOW",
+      "expected_information_gain": "HIGH",
+      "falsification_power": "HIGH",
+      "objective": "Inspect durable records after R-002 completion to judge whether the gain is attributable beyond frontier-first Next and whether completion-blind re-selection has ceased, per the P-001-FOLLOWUP-5 stop condition.",
+      "out_of_scope": "Do not redesign the controller architecture in this task, add a numerical reward score, rerun prior frontier experiments, or reclassify on worker self-reports alone.",
+      "primary_question": "Does a demonstrably completion-aware selector produce verified gain separable from frontier-first ordering?",
+      "role": "LEARNING_PROCESS",
+      "scope": "Durable campaign records from run 49140202892 plus LEARNING_STATE frontier history; one bounded addendum judgment.",
+      "status": "OPEN",
+      "stop_condition": "Stop once the addendum classifies the variant RETAIN/REJECT/UNVERIFIED from distinct downstream records (now including R-002) or states why evidence remains insufficient.",
+      "success_criterion": "The addendum states RETAIN/REJECT/UNVERIFIED for the completion-aware selector variant from distinct downstream records, or why evidence is still insufficient.",
+      "task_id": "P-001-FOLLOWUP-6",
+      "tests_preceding_process": false,
+      "verifiability": "HIGH",
+      "verification_requirement": "Controller-side validation plus inspection of cited durable campaign records."
+    }
+  ],
+  "complexity_added": "LOW",
+  "failure_class": "NONE",
+  "task_selection_observation": "IMPROVED"
+}

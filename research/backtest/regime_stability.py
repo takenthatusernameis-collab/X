@@ -878,7 +878,11 @@ def mean_reversion_signals(
     out: List[Signal] = [Signal(date=i + 1, weight=0.0) for i in range(n)]
     lookback = int(lookback)
     for i in range(lookback, n):
-        ret = float(np.mean(np.log(closes[i - lookback + 1 : i + 1])))
+        # Lookback cumulative log return, past-only. NOTE: an earlier
+        # implementation used mean(log(closes)) here, which is positive for
+        # any price series above 1 and therefore always shorted; that form
+        # is retained as `mean_reversion_signals_aspublished` for audit.
+        ret = float(np.log(closes[i]) - np.log(closes[i - lookback]))
         out[i] = Signal(date=i + 1, weight=-1.0 if ret > 0 else 1.0)
     return out
 
@@ -908,8 +912,53 @@ def momentum_signals(
     out: List[Signal] = [Signal(date=i + 1, weight=0.0) for i in range(n)]
     lookback = int(lookback)
     for i in range(lookback, n):
+        # Lookback cumulative log return, past-only. NOTE: an earlier
+        # implementation used mean(log(closes)) here, which is positive for
+        # any price series above 1 and therefore always went long; that form
+        # is retained as `momentum_signals_aspublished` for audit.
+        ret = float(np.log(closes[i]) - np.log(closes[i - lookback]))
+        out[i] = Signal(date=i + 1, weight=1.0 if ret > 0 else -1.0)
+    return out
+
+
+def momentum_signals_aspublished(
+    closes: NDArray,
+    lookback: int = 5,
+) -> List[Signal]:
+    """Verbatim pre-repair form of `momentum_signals` (audit only).
+
+    Uses mean(log(closes)) over the lookback window, which is positive for
+    any price series above 1, so this signal is long on every bar after the
+    warmup regardless of recent returns. Retained so the cost-sensitivity
+    audit can reproduce the published momentum artifact exactly and label
+    it as the always-long variant. Do not use as a momentum strategy.
+    """
+    n = len(closes)
+    out: List[Signal] = [Signal(date=i + 1, weight=0.0) for i in range(n)]
+    lookback = int(lookback)
+    for i in range(lookback, n):
         ret = float(np.mean(np.log(closes[i - lookback + 1 : i + 1])))
         out[i] = Signal(date=i + 1, weight=1.0 if ret > 0 else -1.0)
+    return out
+
+
+def mean_reversion_signals_aspublished(
+    closes: NDArray,
+    lookback: int = 5,
+) -> List[Signal]:
+    """Verbatim pre-repair form of `mean_reversion_signals` (audit only).
+
+    Uses mean(log(closes)) over the lookback window, which is positive for
+    any price series above 1, so this signal is short on every bar after the
+    warmup regardless of recent returns. Retained for audit traceability.
+    Do not use as a reversal strategy.
+    """
+    n = len(closes)
+    out: List[Signal] = [Signal(date=i + 1, weight=0.0) for i in range(n)]
+    lookback = int(lookback)
+    for i in range(lookback, n):
+        ret = float(np.mean(np.log(closes[i - lookback + 1 : i + 1])))
+        out[i] = Signal(date=i + 1, weight=-1.0 if ret > 0 else 1.0)
     return out
 
 

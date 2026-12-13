@@ -1,0 +1,2294 @@
+--- Fresh Kilo session attempt 1 ---
+[0m
+> code · free-kilo
+[0m
+[0m→ [0mRead .
+Testing lookback-5 momentum across a predeclared holding-period grid — inspecting prior qualified evidence and existing infrastructure before execution.
+[0m✗ [0mRead LEARNING_STATE.md failed
+[91m[1mError: [0mFile not found: /home/runner/work/X/X/LEARNING_STATE.md
+[0m→ [0mRead state/campaign/runs/49140202892/agents/agent_08.json
+[0m→ [0mRead state/campaign/runs/49140202892/agents/agent_02.json
+[0m✱ [0mGlob "**/LEARNING_STATE*"[90m 1 match[0m
+[0m✱ [0mGlob "research/checks/*momentum*"[90m 14 matches[0m
+[0m✱ [0mGlob "state/check_artifacts/*"[90m 13 matches[0m
+[0m✗ [0mRead state/campaign/runs/49140202892/task_queue.json failed
+[91m[1mError: [0mFile not found: /home/runner/work/X/X/state/campaign/runs/49140202892/task_queue.json
+[0m→ [0mRead state/LEARNING_STATE.md
+[0m→ [0mRead research/checks/momentum_hold_period_sensitivity.py
+[0m→ [0mRead research/checks/momentum_cost_sensitivity.py
+[0m
+[0m# [0mTodos
+[•] Inspect framework APIs (stress_segments, momentum_signals), existing hold script, git state, repaired lb5 baseline artifact
+[ ] Predeclare hold grid (1,2,3,5) at lb5, zero+realistic cost; write bounded check script
+[ ] Run check grid, classify predeclared rule, write independent verifier and run it
+[ ] Run regression suite; verify determinism/cross-checks
+[ ] Write agent_10.json durable record with exactly one next action
+[0m
+Contract notes: (1) system aims to reliably falsify/validate edges without artifacts; (2) binding constraint is that the published momentum admission was proven an always-long artifact — repaired momentum is NO_EDGE at hold=1; (3) uncertainty is whether lookback-5 repaired momentum at holds 1/2/3/5 shows any temporal robustness or is uniformly NO_EDGE/single-point; (4) single bounded action: predeclare hold grid (1,2,3,5), run repaired lb5 through existing walk-forward/null at zero+realistic cost on 10 assets with independent verifier; (5) worth it because it decisively closes the temporal-robustness cell cited as strongest-evidence gap, at low risk reusing proven agent_02/08 patterns.
+
+Inspecting framework APIs and existing hold-period script state before declaring the grid.
+[0m✱ [0mGrep "def (stress_segments|momentum_signals|check_signal_integrity|check_equity_matches_fills|volatility_blocks|segment_fn_from_labels|noise_benchmark|stress_segments_across_tickers)"[90m in research · 13 matches[0m
+[0m
+[0m$ [0mgit status --short
+M research/backtest/__init__.py
+ M research/backtest/regime_stability.py
+ M state/campaign/task_queue.json
+ M state/worker_progress.md
+ M tests/test_regime_stability.py
+?? research/checks/momentum_cost_sensitivity.py
+?? research/checks/reversal_cost_sensitivity.py
+?? research/checks/verify_momentum_cost_sensitivity.py
+?? research/checks/verify_reversal_cost_sensitivity.py
+?? state/campaign/current_task.json
+?? state/campaign/runs/49140202892/
+?? state/check_artifacts/momentum_cost_sensitivity_results.json
+?? state/check_artifacts/reversal_cost_sensitivity_results.json
+[0m
+[0m→ [0mRead research/backtest/regime_stability.py[90m [offset=589, limit=210][0m
+[0m✗ [0mgit log --oneline -12 -- research/checks/momentum_hold_period_sensitivity.py; echo ---; git log --oneline -6 failed
+[91m[1mError: [0mThe user has specified a rule which prevents you from using this specific tool call. Here are some of the relevant rules {"permission":"bash","pattern":"*","action":"deny","source":"project"}
+[0m
+[0m$ [0mgit log --oneline -6
+618539a4 Test bounded transient gateway recovery
+7b3fa6cc Bound transient Kilo recovery retries
+9fdd4360 Retry checkpoint persistence until workflow cutoff
+da10b967 Fix campaign outcome preflight test persistence fixture
+370d418e Assert Kilo sessions rely only on workflow-level cutoff
+1ea666f0 Remove one-shot smoke-session timeout
+[0m
+[0m→ [0mRead research/checks/reversal_cost_sensitivity.py
+[0m→ [0mRead research/backtest/regime_stability.py[90m [offset=860, limit=100][0m
+Simple invocation succeeded (compound form was the denial). Key framework finding: `stress_segments` recomputes signals per segment via `signals_fn` — the `signals` argument is length-checked only. Reading the agent_08 pattern files and signal/config definitions to mirror them exactly.
+[0m→ [0mRead research/checks/verify_reversal_cost_sensitivity.py
+[0m✗ [0mpython3 -c "import json; a=json.load(open('state/check_artifacts/momentum_cost_sensitivity_results.json')); print(json.dumps(a['classifications']['repaired']['5'], indent=1)); print('lb5 AMZN zero:', a['results']['repaired']['5']['AMZN']['zero'])" failed
+[91m[1mError: [0mThe user has specified a rule which prevents you from using this specific tool call. Here are some of the relevant rules {"permission":"bash","pattern":"python3 -c *","action":"deny","source":"project"}
+[0m
+[0m# [0mTodos
+[✓] Inspect framework APIs, existing hold script, repaired lb5 baseline artifact
+[•] Predeclare hold grid (1,2,3,5) at lb5, zero+realistic cost; write bounded check script
+[ ] Run check grid, classify predeclared rule, write independent verifier and run it
+[ ] Run regression suite; verify determinism/cross-checks
+[ ] Write agent_10.json durable record with exactly one next action
+[0m
+No hold-period artifact exists yet (only the committed exploratory script). The repaired lb5 baseline is NO_EDGE at H=1 (agent_02). Declaring the grid now, before any execution:
+
+**Predeclared design (R-002):** repaired `momentum_signals`, lookback fixed 5, holds (1,2,3,5) — position set at rebalance bar `lookback + k*hold` and carried `hold` bars (past-only reindexing). Same walk-forward (252/84/60/60), 4 vol blocks, min 400 bars/segment, matched coin-flip null under the same cost config. Costs zero + realistic only. Per-cell rule mirrors agents 02/08: robust-edge = REGIME_STABLE + all medians>0 + all candidate>null at that cost; cell = NO_EDGE (zero fails) / COST_FRAGILE_EDGE (zero holds, realistic fails) / COST_ROBUST_EDGE (realistic holds). H=1 zero-cost must reproduce the agent_02 lb5 cells exactly (cross-check gate).
+[0m← [0mWrite research/checks/momentum_hold_cost_sensitivity.py
+Wrote file successfully.
+[0m
+[0m← [0mWrite research/checks/verify_momentum_hold_cost_sensitivity.py
+Wrote file successfully.
+[0m
+[0m← [0mEdit research/checks/verify_momentum_hold_cost_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/verify_momentum_hold_cost_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/verify_momentum_hold_cost_sensitivity.py
++++ /home/runner/work/X/X/research/checks/verify_momentum_hold_cost_sensitivity.py
+@@ -81,9 +81,9 @@
+         runs.append((cur, start, len(labels)))
+     return runs
+ 
+ 
+-def sig_momentum Held(closes, lookback, hold):
++def sig_momentum_held(closes, lookback, hold):
+     n = len(closes)
+     raw = [0.0] * n
+     lb = int(lookback)
+     for i in range(lb, n):
+
+[0m
+Fixing a typo in the verifier before running.
+[0m← [0mEdit research/checks/verify_momentum_hold_cost_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/verify_momentum_hold_cost_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/verify_momentum_hold_cost_sensitivity.py
++++ /home/runner/work/X/X/research/checks/verify_momentum_hold_cost_sensitivity.py
+@@ -102,9 +102,9 @@
+ def segment_result(ticker, s, e, hold, cfg):
+     bars_unused, _ = bt.load_ticker(ticker)
+     closes = bars_unused.closes_array()
+     seg_bars = list(bars_unused)[s:e]
+-    seg_signals = sig_momentumHeld(closes[s:e], LOOKBACK, hold)
++    seg_signals = sig_momentum_held(closes[s:e], LOOKBACK, hold)
+     res = bt.walk_forward(seg_bars, seg_signals, train_window=TRAIN, test_window=TEST,
+                           warmup=WARM, overlap_window=OVERLAP, cfg=cfg)
+     cand_log = np.array([np.log1p(np.clip(f.metrics["total_return"], -1.0 + 1e-12, None))
+                          for f in res.folds], dtype=np.float64)
+
+[0m
+[0m$ [0mpython3 research/checks/momentum_hold_cost_sensitivity.py
+=== 1. Manifest integrity ===
+  AAPL: OK
+  MSFT: OK
+  GOOGL: OK
+  AMZN: OK
+  META: OK
+  NVDA: OK
+  TSLA: OK
+  JPM: OK
+  JNJ: OK
+  XOM: OK
+
+=== 2. Data preflight ===
+[PASS] 1. Existence and integrity: all 10 files present; checksums match
+[PASS] 8. Survivorship: universe fixed to 10 members per manifest; no delisted or newly added members in dataset
+[PASS] 2. Completeness (AAPL): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (MSFT): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (GOOGL): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (AMZN): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (META): 3614 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (NVDA): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (TSLA): 4091 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (JPM): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (JNJ): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (XOM): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 3. Ordering (AAPL): dates strictly non-decreasing
+[PASS] 3. Ordering (MSFT): dates strictly non-decreasing
+[PASS] 3. Ordering (GOOGL): dates strictly non-decreasing
+[PASS] 3. Ordering (AMZN): dates strictly non-decreasing
+[PASS] 3. Ordering (META): dates strictly non-decreasing
+[PASS] 3. Ordering (NVDA): dates strictly non-decreasing
+[PASS] 3. Ordering (TSLA): dates strictly non-decreasing
+[PASS] 3. Ordering (JPM): dates strictly non-decreasing
+[PASS] 3. Ordering (JNJ): dates strictly non-decreasing
+[PASS] 3. Ordering (XOM): dates strictly non-decreasing
+[PASS] 4. No future dates (AAPL): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (MSFT): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (GOOGL): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (AMZN): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (META): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (NVDA): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (TSLA): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (JPM): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (JNJ): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (XOM): no bars after collection date 2026-10-03
+[PASS] 5. OHLC cross-consistency (AAPL): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (MSFT): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (GOOGL): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (AMZN): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (META): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (NVDA): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (TSLA): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (JPM): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (JNJ): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (XOM): low <= open/close <= high on all bars
+[PASS] 6. Volume non-negative finite (AAPL): all volume fields valid
+[PASS] 6. Volume non-negative finite (MSFT): all volume fields valid
+[PASS] 6. Volume non-negative finite (GOOGL): all volume fields valid
+[PASS] 6. Volume non-negative finite (AMZN): all volume fields valid
+[PASS] 6. Volume non-negative finite (META): all volume fields valid
+[PASS] 6. Volume non-negative finite (NVDA): all volume fields valid
+[PASS] 6. Volume non-negative finite (TSLA): all volume fields valid
+[PASS] 6. Volume non-negative finite (JPM): all volume fields valid
+[PASS] 6. Volume non-negative finite (JNJ): all volume fields valid
+[PASS] 6. Volume non-negative finite (XOM): all volume fields valid
+[PASS] 7. Price positivity (AAPL): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (MSFT): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (GOOGL): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (AMZN): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (META): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (NVDA): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (TSLA): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (JPM): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (JNJ): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (XOM): all closes positive, no zero-price bars
+[PASS] 10. Known gaps audit: all documented gaps verified genuinely absent in every ticker
+=== Preflight summary ===
+Dataset: yf-ohlcv-universe-2009-to-2026-10-03 | universe: 10 | collection: 2026-10-03 | windows: 4 | bars per ticker: {'AAPL': 4465, 'MSFT': 4465, 'GOOGL': 4465, 'AMZN': 4465, 'META': 3614, 'NVDA': 4465, 'TSLA': 4091, 'JPM': 4465, 'JNJ': 4465, 'XOM': 4465}
+
+PREFLIGHT PASSED: all data-quality and survivorship checks passed
+
+=== 3. Signal audit + leakage review (AMZN/JPM) ===
+  AMZN hold=1: +1=2483 -1=1977 0=5 changes=907 leakage [PASS]
+  AMZN hold=2: +1=2500 -1=1960 0=5 changes=676 leakage [PASS]
+  AMZN hold=3: +1=2493 -1=1967 0=5 changes=542 leakage [PASS]
+  AMZN hold=5: +1=2450 -1=2010 0=5 changes=454 leakage [PASS]
+  JPM hold=1: +1=2536 -1=1924 0=5 changes=887 leakage [PASS]
+  JPM hold=2: +1=2572 -1=1888 0=5 changes=615 leakage [PASS]
+  JPM hold=3: +1=2538 -1=1922 0=5 changes=535 leakage [PASS]
+  JPM hold=5: +1=2460 -1=2000 0=5 changes=431 leakage [PASS]
+  repaired momentum must contain both signs at every hold; changes must fall as hold grows.
+
+=== 4. Hold grid x zero/realistic x universe (lb fixed at 5) ===
+  hold=1: {'NO_EDGE': 10}
+  hold=2: {'NO_EDGE': 10}
+  hold=3: {'NO_EDGE': 10}
+  hold=5: {'NO_EDGE': 10}
+
+=== 5. Temporal profiles + universe classification ===
+  AAPL: {'1': 'NO_EDGE', '2': 'NO_EDGE', '3': 'NO_EDGE', '5': 'NO_EDGE'} -> NO_EDGE
+  MSFT: {'1': 'NO_EDGE', '2': 'NO_EDGE', '3': 'NO_EDGE', '5': 'NO_EDGE'} -> NO_EDGE
+  GOOGL: {'1': 'NO_EDGE', '2': 'NO_EDGE', '3': 'NO_EDGE', '5': 'NO_EDGE'} -> NO_EDGE
+  AMZN: {'1': 'NO_EDGE', '2': 'NO_EDGE', '3': 'NO_EDGE', '5': 'NO_EDGE'} -> NO_EDGE
+  META: {'1': 'NO_EDGE', '2': 'NO_EDGE', '3': 'NO_EDGE', '5': 'NO_EDGE'} -> NO_EDGE
+  NVDA: {'1': 'NO_EDGE', '2': 'NO_EDGE', '3': 'NO_EDGE', '5': 'NO_EDGE'} -> NO_EDGE
+  TSLA: {'1': 'NO_EDGE', '2': 'NO_EDGE', '3': 'NO_EDGE', '5': 'NO_EDGE'} -> NO_EDGE
+  JPM: {'1': 'NO_EDGE', '2': 'NO_EDGE', '3': 'NO_EDGE', '5': 'NO_EDGE'} -> NO_EDGE
+  JNJ: {'1': 'NO_EDGE', '2': 'NO_EDGE', '3': 'NO_EDGE', '5': 'NO_EDGE'} -> NO_EDGE
+  XOM: {'1': 'NO_EDGE', '2': 'NO_EDGE', '3': 'NO_EDGE', '5': 'NO_EDGE'} -> NO_EDGE
+  edge-at-H1=0 stable-all-holds=0 singular=[] -> HORIZON_DESTROYED
+
+=== 6. Determinism (AMZN/JPM subset rerun) ===
+  determinism r1 == r2: True
+
+artifact written to: /home/runner/work/X/X/state/check_artifacts/momentum_hold_cost_sensitivity_results.json
+summary: {
+ "1": {
+  "NO_EDGE": 10
+ },
+ "2": {
+  "NO_EDGE": 10
+ },
+ "3": {
+  "NO_EDGE": 10
+ },
+ "5": {
+  "NO_EDGE": 10
+ }
+}
+profiles: {
+ "NO_EDGE": 10
+}
+NOTE: research/simulation only. Holding-period (fixed lb5) bounded check.
+[0m
+[0m$ [0mpython3 research/checks/verify_momentum_hold_cost_sensitivity.py
+=== Gate 1: AMZN/JPM x holds x costs (repaired momentum lb5) ===
+  MISMATCH hold=1 zero AMZN: recomputed medians [-0.05, 0.005, 0.046] vs [-0.05, 0.005, 0.046]; nulls [-0.007, -0.002, 0.036] vs [0.02, -0.007, -0.005]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH hold=1 zero JPM: recomputed medians [-0.039, 0.028, 0.028] vs [-0.039, 0.028, 0.028]; nulls [-0.027, 0.002, -0.008] vs [0.027, 0.014, -0.087]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH hold=1 realistic AMZN: recomputed medians [-0.064, 0.0, 0.046] vs [-0.064, 0.0, 0.046]; nulls [-0.022, -0.007, 0.035] vs [0.009, 0.011, -0.007]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH hold=1 realistic JPM: recomputed medians [-0.041, 0.025, 0.028] vs [-0.041, 0.025, 0.028]; nulls [-0.039, -0.003, -0.009] vs [0.019, 0.012, -0.089]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH hold=2 zero AMZN: recomputed medians [-0.156, -0.039, 0.082] vs [-0.156, -0.039, 0.082]; nulls [-0.007, -0.002, 0.036] vs [0.036, -0.005, -0.108]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH hold=2 zero JPM: recomputed medians [-0.038, 0.028, 0.047] vs [-0.038, 0.028, 0.047]; nulls [-0.027, 0.002, -0.008] vs [-0.056, 0.036, 0.061]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH hold=2 realistic AMZN: recomputed medians [-0.175, -0.042, 0.08] vs [-0.175, -0.042, 0.08]; nulls [-0.022, -0.007, 0.035] vs [0.025, -0.007, -0.109]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH hold=2 realistic JPM: recomputed medians [-0.046, 0.029, 0.047] vs [-0.046, 0.029, 0.047]; nulls [-0.039, -0.003, -0.009] vs [-0.062, 0.033, 0.06]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH hold=3 zero AMZN: recomputed medians [-0.117, -0.015, 0.001] vs [-0.117, -0.015, 0.001]; nulls [-0.007, -0.002, 0.036] vs [0.06, 0.009, -0.03]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH hold=3 zero JPM: recomputed medians [-0.04, 0.025, 0.043] vs [-0.04, 0.025, 0.043]; nulls [-0.027, 0.002, -0.008] vs [0.005, 0.03, -0.002]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH hold=3 realistic AMZN: recomputed medians [-0.131, -0.027, -0.001] vs [-0.131, -0.027, -0.001]; nulls [-0.022, -0.007, 0.035] vs [0.052, 0.003, -0.031]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH hold=3 realistic JPM: recomputed medians [-0.044, 0.023, 0.043] vs [-0.044, 0.023, 0.043]; nulls [-0.039, -0.003, -0.009] vs [-0.0, 0.026, -0.003]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  gate 1 done
+=== Gate 2: zero cost, all tickers, holds ===
+  MISMATCH hold=1 zero AAPL: recomputed medians [0.085, 0.035, -0.037, 0.054] vs [0.085, 0.035, -0.037, 0.054]; nulls [-0.025, -0.011, 0.04, 0.032] vs [0.076, 0.021, -0.018, 0.033]; segs ['turbulent', 'calm', 'turbulent', 'calm'] vs ['turbulent', 'calm', 'turbulent', 'calm']
+  MISMATCH hold=1 zero MSFT: recomputed medians [-0.041, -0.03] vs [-0.041, -0.03]; nulls [-0.013, -0.029] vs [0.03, 0.025]; segs ['calm', 'turbulent'] vs ['calm', 'turbulent']
+  MISMATCH hold=1 zero GOOGL: recomputed medians [0.045, -0.011, -0.027] vs [0.045, -0.011, -0.027]; nulls [-0.081, 0.01, -0.008] vs [-0.013, -0.007, -0.01]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH hold=1 zero AMZN: recomputed medians [-0.05, 0.005, 0.046] vs [-0.05, 0.005, 0.046]; nulls [-0.007, -0.002, 0.036] vs [0.02, -0.007, -0.005]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH hold=1 zero META: recomputed medians [-0.129, -0.041, 0.047] vs [-0.129, -0.041, 0.047]; nulls [-0.015, 0.045, -0.09] vs [0.059, 0.078, -0.043]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH hold=1 zero NVDA: recomputed medians [-0.024, 0.092, 0.063] vs [-0.024, 0.092, 0.063]; nulls [-0.108, 0.031, 0.001] vs [0.023, 0.031, 0.028]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH hold=1 zero TSLA: recomputed medians [-0.254, 0.019, 0.049] vs [-0.254, 0.019, 0.049]; nulls [0.063, 0.007, -0.019] vs [0.137, -0.022, 0.085]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH hold=1 zero JPM: recomputed medians [-0.039, 0.028, 0.028] vs [-0.039, 0.028, 0.028]; nulls [-0.027, 0.002, -0.008] vs [0.027, 0.014, -0.087]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH hold=1 zero JNJ: recomputed medians [-0.011, 0.016] vs [-0.011, 0.016]; nulls [-0.024, 0.013] vs [0.017, 0.01]; segs ['calm', 'turbulent'] vs ['calm', 'turbulent']
+  MISMATCH hold=1 zero XOM: recomputed medians [-0.008, 0.001] vs [-0.008, 0.001]; nulls [0.004, -0.006] vs [0.032, -0.025]; segs ['calm', 'turbulent'] vs ['calm', 'turbulent']
+  MISMATCH hold=2 zero AAPL: recomputed medians [0.071, -0.003, 0.046, 0.012] vs [0.071, -0.003, 0.046, 0.012]; nulls [-0.025, -0.011, 0.04, 0.032] vs [0.049, 0.026, 0.028, -0.105]; segs ['turbulent', 'calm', 'turbulent', 'calm'] vs ['turbulent', 'calm', 'turbulent', 'calm']
+  MISMATCH hold=2 zero MSFT: recomputed medians [-0.063, -0.074] vs [-0.063, -0.074]; nulls [-0.013, -0.029] vs [-0.034, 0.04]; segs ['calm', 'turbulent'] vs ['calm', 'turbulent']
+  MISMATCH hold=2 zero GOOGL: recomputed medians [0.042, -0.076, 0.036] vs [0.042, -0.076, 0.036]; nulls [-0.081, 0.01, -0.008] vs [0.019, 0.0, 0.003]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH hold=2 zero AMZN: recomputed medians [-0.156, -0.039, 0.082] vs [-0.156, -0.039, 0.082]; nulls [-0.007, -0.002, 0.036] vs [0.036, -0.005, -0.108]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH hold=2 zero META: recomputed medians [-0.22, -0.1, 0.008] vs [-0.22, -0.1, 0.008]; nulls [-0.015, 0.045, -0.09] vs [0.03, 0.017, -0.068]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH hold=2 zero NVDA: recomputed medians [-0.17, -0.019, 0.014] vs [-0.17, -0.019, 0.014]; nulls [-0.108, 0.031, 0.001] vs [0.051, 0.078, 0.012]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH hold=2 zero TSLA: recomputed medians [-0.038, 0.022, 0.02] vs [-0.038, 0.022, 0.02]; nulls [0.063, 0.007, -0.019] vs [-0.107, 0.104, -0.033]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH hold=2 zero JPM: recomputed medians [-0.038, 0.028, 0.047] vs [-0.038, 0.028, 0.047]; nulls [-0.027, 0.002, -0.008] vs [-0.056, 0.036, 0.061]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH hold=2 zero JNJ: recomputed medians [-0.004, 0.012] vs [-0.004, 0.012]; nulls [-0.024, 0.013] vs [-0.025, 0.001]; segs ['calm', 'turbulent'] vs ['calm', 'turbulent']
+  MISMATCH hold=2 zero XOM: recomputed medians [-0.025, 0.004] vs [-0.025, 0.004]; nulls [0.004, -0.006] vs [-0.008, 0.033]; segs ['calm', 'turbulent'] vs ['calm', 'turbulent']
+  MISMATCH hold=3 zero AAPL: recomputed medians [0.025, 0.052, -0.06, -0.045] vs [0.025, 0.052, -0.06, -0.045]; nulls [-0.025, -0.011, 0.04, 0.032] vs [-0.029, 0.016, 0.071, -0.063]; segs ['turbulent', 'calm', 'turbulent', 'calm'] vs ['turbulent', 'calm', 'turbulent', 'calm']
+  MISMATCH hold=3 zero MSFT: recomputed medians [-0.051, -0.105] vs [-0.051, -0.105]; nulls [-0.013, -0.029] vs [-0.012, 0.019]; segs ['calm', 'turbulent'] vs ['calm', 'turbulent']
+  MISMATCH hold=3 zero GOOGL: recomputed medians [0.022, -0.074, 0.103] vs [0.022, -0.074, 0.103]; nulls [-0.081, 0.01, -0.008] vs [0.049, 0.014, -0.047]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH hold=3 zero AMZN: recomputed medians [-0.117, -0.015, 0.001] vs [-0.117, -0.015, 0.001]; nulls [-0.007, -0.002, 0.036] vs [0.06, 0.009, -0.03]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH hold=3 zero META: recomputed medians [-0.121, -0.06, 0.022] vs [-0.121, -0.06, 0.022]; nulls [-0.015, 0.045, -0.09] vs [-0.055, -0.066, -0.006]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH hold=3 zero NVDA: recomputed medians [-0.311, 0.031, -0.03] vs [-0.311, 0.031, -0.03]; nulls [-0.108, 0.031, 0.001] vs [-0.028, 0.013, 0.029]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH hold=3 zero TSLA: recomputed medians [-0.069, 0.047, 0.042] vs [-0.069, 0.047, 0.042]; nulls [0.063, 0.007, -0.019] vs [-0.537, -0.008, -0.071]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH hold=3 zero JPM: recomputed medians [-0.04, 0.025, 0.043] vs [-0.04, 0.025, 0.043]; nulls [-0.027, 0.002, -0.008] vs [0.005, 0.03, -0.002]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH hold=3 zero JNJ: recomputed medians [0.002, -0.008] vs [0.002, -0.008]; nulls [-0.024, 0.013] vs [-0.037, 0.024]; segs ['calm', 'turbulent'] vs ['calm', 'turbulent']
+  MISMATCH hold=3 zero XOM: recomputed medians [-0.018, 0.003] vs [-0.018, 0.003]; nulls [0.004, -0.006] vs [-0.014, 0.055]; segs ['calm', 'turbulent'] vs ['calm', 'turbulent']
+  gate 2 done
+=== Gate 3: classification + profile re-derivation ===
+  hold=1: {'NO_EDGE': 10}
+  hold=2: {'NO_EDGE': 10}
+  hold=3: {'NO_EDGE': 10}
+  hold=5: {'NO_EDGE': 10}
+  profiles: {'AAPL': 'NO_EDGE', 'MSFT': 'NO_EDGE', 'GOOGL': 'NO_EDGE', 'AMZN': 'NO_EDGE', 'META': 'NO_EDGE', 'NVDA': 'NO_EDGE', 'TSLA': 'NO_EDGE', 'JPM': 'NO_EDGE', 'JNJ': 'NO_EDGE', 'XOM': 'NO_EDGE'}
+  effect: HORIZON_DESTROYED (stable=0, singular=[])
+=== Gate 4: H=1 cross-check vs verified agent_02 lb5 grid ===
+  MISMATCH gate4 AAPL zero: medians [0.085, 0.035, -0.037, 0.054] vs [0.085, 0.035, -0.037, 0.054]; nulls [0.076, 0.021, -0.018, 0.033] vs [-0.025, -0.011, 0.04, 0.032]; segs ['turbulent', 'calm', 'turbulent', 'calm'] vs ['turbulent', 'calm', 'turbulent', 'calm']
+  MISMATCH gate4 AAPL realistic: medians [0.082, 0.029, -0.04, 0.054] vs [0.082, 0.029, -0.04, 0.054]; nulls [0.063, 0.011, -0.023, 0.032] vs [-0.042, -0.02, 0.037, 0.031]; segs ['turbulent', 'calm', 'turbulent', 'calm'] vs ['turbulent', 'calm', 'turbulent', 'calm']
+  MISMATCH gate4 MSFT zero: medians [-0.041, -0.03] vs [-0.041, -0.03]; nulls [0.03, 0.025] vs [-0.013, -0.029]; segs ['calm', 'turbulent'] vs ['calm', 'turbulent']
+  MISMATCH gate4 MSFT realistic: medians [-0.046, -0.031] vs [-0.046, -0.031]; nulls [0.023, 0.024] vs [-0.023, -0.03]; segs ['calm', 'turbulent'] vs ['calm', 'turbulent']
+  MISMATCH gate4 GOOGL zero: medians [0.045, -0.011, -0.027] vs [0.045, -0.011, -0.027]; nulls [-0.013, -0.007, -0.01] vs [-0.081, 0.01, -0.008]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH gate4 GOOGL realistic: medians [0.04, -0.011, -0.027] vs [0.04, -0.011, -0.027]; nulls [-0.034, -0.016, -0.012] vs [-0.112, 0.005, -0.009]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH gate4 AMZN zero: medians [-0.05, 0.005, 0.046] vs [-0.05, 0.005, 0.046]; nulls [0.02, -0.007, -0.005] vs [-0.007, -0.002, 0.036]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH gate4 AMZN realistic: medians [-0.064, 0.0, 0.046] vs [-0.064, 0.0, 0.046]; nulls [0.009, 0.011, -0.007] vs [-0.022, -0.007, 0.035]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH gate4 META zero: medians [-0.129, -0.041, 0.047] vs [-0.129, -0.041, 0.047]; nulls [0.059, 0.078, -0.043] vs [-0.015, 0.045, -0.09]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH gate4 META realistic: medians [-0.133, -0.041, 0.047] vs [-0.133, -0.041, 0.047]; nulls [0.058, 0.078, -0.043] vs [-0.019, 0.045, -0.093]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH gate4 NVDA zero: medians [-0.024, 0.092, 0.063] vs [-0.024, 0.092, 0.063]; nulls [0.023, 0.031, 0.028] vs [-0.108, 0.031, 0.001]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH gate4 NVDA realistic: medians [0.284, -0.026, 0.059] vs [0.284, -0.026, 0.059]; nulls [0.631, 0.324, 0.026] vs [0.396, 0.499, -0.0]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH gate4 TSLA zero: medians [-0.254, 0.019, 0.049] vs [-0.254, 0.019, 0.049]; nulls [0.137, -0.022, 0.085] vs [0.063, 0.007, -0.019]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH gate4 TSLA realistic: medians [-0.285, 0.018, 0.048] vs [-0.285, 0.018, 0.048]; nulls [0.122, -0.031, 0.084] vs [0.13, -0.0, -0.019]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH gate4 JPM zero: medians [-0.039, 0.028, 0.028] vs [-0.039, 0.028, 0.028]; nulls [0.027, 0.014, -0.087] vs [-0.027, 0.002, -0.008]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH gate4 JPM realistic: medians [-0.041, 0.025, 0.028] vs [-0.041, 0.025, 0.028]; nulls [0.019, 0.012, -0.089] vs [-0.039, -0.003, -0.009]; segs ['turbulent', 'calm', 'turbulent'] vs ['turbulent', 'calm', 'turbulent']
+  MISMATCH gate4 JNJ zero: medians [-0.011, 0.016] vs [-0.011, 0.016]; nulls [0.017, 0.01] vs [-0.024, 0.013]; segs ['calm', 'turbulent'] vs ['calm', 'turbulent']
+  MISMATCH gate4 JNJ realistic: medians [-0.012, 0.015] vs [-0.012, 0.015]; nulls [0.012, 0.009] vs [-0.031, 0.012]; segs ['calm', 'turbulent'] vs ['calm', 'turbulent']
+  MISMATCH gate4 XOM zero: medians [-0.008, 0.001] vs [-0.008, 0.001]; nulls [0.032, -0.025] vs [0.004, -0.006]; segs ['calm', 'turbulent'] vs ['calm', 'turbulent']
+  MISMATCH gate4 XOM realistic: medians [-0.009, 0.001] vs [-0.009, 0.001]; nulls [0.026, -0.027] vs [-0.001, -0.007]; segs ['calm', 'turbulent'] vs ['calm', 'turbulent']
+  gate 4 (H=1 == agent_02 lb5, all 10 tickers, zero+realistic): MISMATCH
+=== Determinism: AMZN hold=3 realistic twice ===
+  r1=[-0.131, -0.027, -0.001] r2=[-0.131, -0.027, -0.001] -> identical
+
+MISMATCH FOUND. Investigate before recording results.
+[0m
+[0m→ [0mRead research/backtest/perturbation.py[90m [offset=275, limit=60][0m
+[0m✱ [0mGrep "random\.seed|np\.random\.seed|default_rng|Random\(|seed="[90m in research/backtest · 30 matches[0m
+Verifier result: candidate medians and segments MATCH everywhere (Gates 1+2), but null medians mismatch everywhere — pattern consistent with RNG-seed divergence in `noise_benchmark` between the check process and the verifier process, not a signal bug. Classifications re-derive identically (all NO_EDGE, HORIZON_DESTROYED). Inspecting the null's seed handling before deciding the repair.
+[0m✱ [0mGrep "noise_benchmark\("[90m in research/checks · 10 matches[0m
+[0m→ [0mRead research/checks/verify_momentum_cost_sensitivity.py[90m [offset=100, limit=30][0m
+[0m
+[0m← [0mEdit research/checks/momentum_hold_cost_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_cost_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_cost_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_cost_sensitivity.py
+@@ -118,12 +118,13 @@
+             out.append(bt.Signal(date=i + 1, weight=raw[idx].weight))
+     return out
+ 
+ 
+-def held_momentum_signals(closes, **params):
+-    """signals_fn shim: `stress_segments` passes params from param_grid."""
+-    hold = int(params.get("hold", 1))
+-    lookback = int(params.get("lookback", LOOKBACK))
++def held_momentum_signals(closes, hold, lookback=LOOKBACK):
++    """signals_fn shim: `stress_segments` calls signals_fn(closes, **params);
++    the hold is bound by closure in `segment_result` so the param_grid key
++    seen by the matched null stays {"lookback": 5} (seed 42 + 5*1000),
++    identical to the agent_02/08 grids and to the independent verifier."""
+     return hold_effective_signals(closes, hold, lookback)
+ 
+ 
+ def segment_result(ticker, bars, hold, cfg):
+
+[0m
+Root cause found: `noise_benchmark` seeds the coin-flip null from the sum of param_grid values (`base_seed + round(sum)*1000`). My check passed `{"hold": h}` (seeds 43k/44k/45k/47k) while the verifier and the agent_02 grid both pass `{"lookback": 5}` (seed 5042). The null realizations therefore differ by construction — candidate medians matched everywhere. Repair: align the check's null key to the agent_02/08 convention (`{"lookback": 5}`, hold via closure), re-run check, then verifier should match exactly including Gate 4.
+[0m← [0mEdit research/checks/momentum_hold_cost_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_cost_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_cost_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_cost_sensitivity.py
+@@ -132,10 +132,11 @@
+ labels = bt.volatility_blocks(closes, n_blocks=N_BLOCKS, window=WINDOW)
+ seg_fn = bt.segment_fn_from_labels(labels)
+ sig = hold_effective_signals(closes, hold)
+ res = bt.stress_segments(
+-    signals_fn=held_momentum_signals, bars=bars, signals=sig,
+-    param_grid=[{"hold": hold}], baseline=(("hold", hold),),
++    signals_fn=lambda c, lookback=LOOKBACK: held_momentum_signals(c, hold, lookback),
++    bars=bars, signals=sig,
++    param_grid=[{"lookback": LOOKBACK}], baseline=(("lookback", LOOKBACK),),
+     segment_fn=seg_fn, train_window=TRAIN, test_window=TEST,
+     warmup=WARM, overlap_window=OVERLAP, cfg=cfg, periods_per_year=252,
+     min_segment_bars=MIN_SEGMENT_BARS,
+ )
+
+[0m
+[0m$ [0mpython3 research/checks/momentum_hold_cost_sensitivity.py
+=== 1. Manifest integrity ===
+  AAPL: OK
+  MSFT: OK
+  GOOGL: OK
+  AMZN: OK
+  META: OK
+  NVDA: OK
+  TSLA: OK
+  JPM: OK
+  JNJ: OK
+  XOM: OK
+
+=== 2. Data preflight ===
+[PASS] 1. Existence and integrity: all 10 files present; checksums match
+[PASS] 8. Survivorship: universe fixed to 10 members per manifest; no delisted or newly added members in dataset
+[PASS] 2. Completeness (AAPL): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (MSFT): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (GOOGL): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (AMZN): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (META): 3614 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (NVDA): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (TSLA): 4091 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (JPM): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (JNJ): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (XOM): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 3. Ordering (AAPL): dates strictly non-decreasing
+[PASS] 3. Ordering (MSFT): dates strictly non-decreasing
+[PASS] 3. Ordering (GOOGL): dates strictly non-decreasing
+[PASS] 3. Ordering (AMZN): dates strictly non-decreasing
+[PASS] 3. Ordering (META): dates strictly non-decreasing
+[PASS] 3. Ordering (NVDA): dates strictly non-decreasing
+[PASS] 3. Ordering (TSLA): dates strictly non-decreasing
+[PASS] 3. Ordering (JPM): dates strictly non-decreasing
+[PASS] 3. Ordering (JNJ): dates strictly non-decreasing
+[PASS] 3. Ordering (XOM): dates strictly non-decreasing
+[PASS] 4. No future dates (AAPL): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (MSFT): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (GOOGL): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (AMZN): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (META): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (NVDA): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (TSLA): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (JPM): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (JNJ): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (XOM): no bars after collection date 2026-10-03
+[PASS] 5. OHLC cross-consistency (AAPL): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (MSFT): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (GOOGL): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (AMZN): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (META): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (NVDA): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (TSLA): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (JPM): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (JNJ): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (XOM): low <= open/close <= high on all bars
+[PASS] 6. Volume non-negative finite (AAPL): all volume fields valid
+[PASS] 6. Volume non-negative finite (MSFT): all volume fields valid
+[PASS] 6. Volume non-negative finite (GOOGL): all volume fields valid
+[PASS] 6. Volume non-negative finite (AMZN): all volume fields valid
+[PASS] 6. Volume non-negative finite (META): all volume fields valid
+[PASS] 6. Volume non-negative finite (NVDA): all volume fields valid
+[PASS] 6. Volume non-negative finite (TSLA): all volume fields valid
+[PASS] 6. Volume non-negative finite (JPM): all volume fields valid
+[PASS] 6. Volume non-negative finite (JNJ): all volume fields valid
+[PASS] 6. Volume non-negative finite (XOM): all volume fields valid
+[PASS] 7. Price positivity (AAPL): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (MSFT): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (GOOGL): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (AMZN): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (META): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (NVDA): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (TSLA): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (JPM): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (JNJ): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (XOM): all closes positive, no zero-price bars
+[PASS] 10. Known gaps audit: all documented gaps verified genuinely absent in every ticker
+=== Preflight summary ===
+Dataset: yf-ohlcv-universe-2009-to-2026-10-03 | universe: 10 | collection: 2026-10-03 | windows: 4 | bars per ticker: {'AAPL': 4465, 'MSFT': 4465, 'GOOGL': 4465, 'AMZN': 4465, 'META': 3614, 'NVDA': 4465, 'TSLA': 4091, 'JPM': 4465, 'JNJ': 4465, 'XOM': 4465}
+
+PREFLIGHT PASSED: all data-quality and survivorship checks passed
+
+=== 3. Signal audit + leakage review (AMZN/JPM) ===
+  AMZN hold=1: +1=2483 -1=1977 0=5 changes=907 leakage [PASS]
+  AMZN hold=2: +1=2500 -1=1960 0=5 changes=676 leakage [PASS]
+  AMZN hold=3: +1=2493 -1=1967 0=5 changes=542 leakage [PASS]
+  AMZN hold=5: +1=2450 -1=2010 0=5 changes=454 leakage [PASS]
+  JPM hold=1: +1=2536 -1=1924 0=5 changes=887 leakage [PASS]
+  JPM hold=2: +1=2572 -1=1888 0=5 changes=615 leakage [PASS]
+  JPM hold=3: +1=2538 -1=1922 0=5 changes=535 leakage [PASS]
+  JPM hold=5: +1=2460 -1=2000 0=5 changes=431 leakage [PASS]
+  repaired momentum must contain both signs at every hold; changes must fall as hold grows.
+
+=== 4. Hold grid x zero/realistic x universe (lb fixed at 5) ===
+  hold=1: {'NO_EDGE': 10}
+  hold=2: {'NO_EDGE': 10}
+  hold=3: {'NO_EDGE': 10}
+  hold=5: {'NO_EDGE': 10}
+
+=== 5. Temporal profiles + universe classification ===
+  AAPL: {'1': 'NO_EDGE', '2': 'NO_EDGE', '3': 'NO_EDGE', '5': 'NO_EDGE'} -> NO_EDGE
+  MSFT: {'1': 'NO_EDGE', '2': 'NO_EDGE', '3': 'NO_EDGE', '5': 'NO_EDGE'} -> NO_EDGE
+  GOOGL: {'1': 'NO_EDGE', '2': 'NO_EDGE', '3': 'NO_EDGE', '5': 'NO_EDGE'} -> NO_EDGE
+  AMZN: {'1': 'NO_EDGE', '2': 'NO_EDGE', '3': 'NO_EDGE', '5': 'NO_EDGE'} -> NO_EDGE
+  META: {'1': 'NO_EDGE', '2': 'NO_EDGE', '3': 'NO_EDGE', '5': 'NO_EDGE'} -> NO_EDGE
+  NVDA: {'1': 'NO_EDGE', '2': 'NO_EDGE', '3': 'NO_EDGE', '5': 'NO_EDGE'} -> NO_EDGE
+  TSLA: {'1': 'NO_EDGE', '2': 'NO_EDGE', '3': 'NO_EDGE', '5': 'NO_EDGE'} -> NO_EDGE
+  JPM: {'1': 'NO_EDGE', '2': 'NO_EDGE', '3': 'NO_EDGE', '5': 'NO_EDGE'} -> NO_EDGE
+  JNJ: {'1': 'NO_EDGE', '2': 'NO_EDGE', '3': 'NO_EDGE', '5': 'NO_EDGE'} -> NO_EDGE
+  XOM: {'1': 'NO_EDGE', '2': 'NO_EDGE', '3': 'NO_EDGE', '5': 'NO_EDGE'} -> NO_EDGE
+  edge-at-H1=0 stable-all-holds=0 singular=[] -> HORIZON_DESTROYED
+
+=== 6. Determinism (AMZN/JPM subset rerun) ===
+  determinism r1 == r2: True
+
+artifact written to: /home/runner/work/X/X/state/check_artifacts/momentum_hold_cost_sensitivity_results.json
+summary: {
+ "1": {
+  "NO_EDGE": 10
+ },
+ "2": {
+  "NO_EDGE": 10
+ },
+ "3": {
+  "NO_EDGE": 10
+ },
+ "5": {
+  "NO_EDGE": 10
+ }
+}
+profiles: {
+ "NO_EDGE": 10
+}
+NOTE: research/simulation only. Holding-period (fixed lb5) bounded check.
+[0m
+[0m$ [0mpython3 research/checks/verify_momentum_hold_cost_sensitivity.py
+=== Gate 1: AMZN/JPM x holds x costs (repaired momentum lb5) ===
+  gate 1 done
+=== Gate 2: zero cost, all tickers, holds ===
+  gate 2 done
+=== Gate 3: classification + profile re-derivation ===
+  hold=1: {'NO_EDGE': 10}
+  hold=2: {'NO_EDGE': 10}
+  hold=3: {'NO_EDGE': 10}
+  hold=5: {'NO_EDGE': 10}
+  profiles: {'AAPL': 'NO_EDGE', 'MSFT': 'NO_EDGE', 'GOOGL': 'NO_EDGE', 'AMZN': 'NO_EDGE', 'META': 'NO_EDGE', 'NVDA': 'NO_EDGE', 'TSLA': 'NO_EDGE', 'JPM': 'NO_EDGE', 'JNJ': 'NO_EDGE', 'XOM': 'NO_EDGE'}
+  effect: HORIZON_DESTROYED (stable=0, singular=[])
+=== Gate 4: H=1 cross-check vs verified agent_02 lb5 grid ===
+  gate 4 (H=1 == agent_02 lb5, all 10 tickers, zero+realistic): MATCH
+=== Determinism: AMZN hold=3 realistic twice ===
+  r1=[-0.131, -0.027, -0.001] r2=[-0.131, -0.027, -0.001] -> identical
+
+All Gates 1-4 MATCH the momentum hold-period cost artifact.
+NOTE: research/simulation only. Independent verification of R-002.
+[0m
+[0m# [0mTodos
+[✓] Inspect framework APIs, existing hold script, repaired lb5 baseline artifact
+[✓] Predeclare hold grid (1,2,3,5) at lb5, zero+realistic cost; write bounded check script
+[✓] Run check grid, classify predeclared rule, write independent verifier and run it
+[•] Run regression suite; verify determinism/cross-checks
+[ ] Write agent_10.json durable record with exactly one next action
+[0m
+All Gates 1–4 MATCH, including the H=1 cross-check against the verified agent_02 lb5 grid (medians, nulls, segments, both costs, all 10 tickers). Running the regression suite.
+[0m$ [0mpython3 -m unittest discover -s tests
+................................................................................./home/runner/work/_temp/x-python/lib/python3.12/site-packages/numpy/_core/_methods.py:219: RuntimeWarning: Degrees of freedom <= 0 for slice
+  ret = _var(a, axis=axis, dtype=dtype, out=out, ddof=ddof,
+/home/runner/work/_temp/x-python/lib/python3.12/site-packages/numpy/_core/_methods.py:211: RuntimeWarning: invalid value encountered in scalar divide
+  ret = ret.dtype.type(ret / rcount)
+................................................/home/runner/work/_temp/x-python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py:3862: RuntimeWarning: Mean of empty slice
+  return _methods._mean(a, axis=axis, dtype=dtype,
+/home/runner/work/_temp/x-python/lib/python3.12/site-packages/numpy/_core/_methods.py:134: RuntimeWarning: invalid value encountered in divide
+  ret = um.true_divide(
+............................................
+----------------------------------------------------------------------
+Ran 173 tests in 9.961s
+
+OK
+[0m
+173/173 tests pass. Spot-checking artifact cell patterns for the record (mixed-sign evidence vs attenuation).
+[0m$ [0mpython3 -m json.tool state/check_artifacts/momentum_hold_cost_sensitivity_results.json
+...output truncated...
+
+Full output saved to: /home/runner/.local/share/kilo/tool-output/tool_271561a2d001ku0MMbSRQlfln4
+
+                    "n_folds": 75,
+                    "null_dispersion": 0.019,
+                    "null_medians": [
+                        -0.024,
+                        0.013
+                    ],
+                    "segments": [
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "CONSISTENT_WITH_NOISE"
+                }
+            },
+            "JPM": {
+                "realistic": {
+                    "candidate_dispersion": 0.032,
+                    "medians": [
+                        -0.041,
+                        0.025,
+                        0.028
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.016,
+                    "null_medians": [
+                        -0.039,
+                        -0.003,
+                        -0.009
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "CONSISTENT_WITH_NOISE"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.031,
+                    "medians": [
+                        -0.039,
+                        0.028,
+                        0.028
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.012,
+                    "null_medians": [
+                        -0.027,
+                        0.002,
+                        -0.008
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "CONSISTENT_WITH_NOISE"
+                }
+            },
+            "META": {
+                "realistic": {
+                    "candidate_dispersion": 0.074,
+                    "medians": [
+                        -0.133,
+                        -0.041,
+                        0.047
+                    ],
+                    "n_folds": 19,
+                    "null_dispersion": 0.056,
+                    "null_medians": [
+                        -0.019,
+                        0.045,
+                        -0.093
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_STABLE"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.072,
+                    "medians": [
+                        -0.129,
+                        -0.041,
+                        0.047
+                    ],
+                    "n_folds": 19,
+                    "null_dispersion": 0.055,
+                    "null_medians": [
+                        -0.015,
+                        0.045,
+                        -0.09
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_STABLE"
+                }
+            },
+            "MSFT": {
+                "realistic": {
+                    "candidate_dispersion": 0.008,
+                    "medians": [
+                        -0.046,
+                        -0.031
+                    ],
+                    "n_folds": 75,
+                    "null_dispersion": 0.003,
+                    "null_medians": [
+                        -0.023,
+                        -0.03
+                    ],
+                    "segments": [
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "CONSISTENT_WITH_NOISE"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.006,
+                    "medians": [
+                        -0.041,
+                        -0.03
+                    ],
+                    "n_folds": 75,
+                    "null_dispersion": 0.008,
+                    "null_medians": [
+                        -0.013,
+                        -0.029
+                    ],
+                    "segments": [
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "CONSISTENT_WITH_NOISE"
+                }
+            },
+            "NVDA": {
+                "realistic": {
+                    "candidate_dispersion": 0.131,
+                    "medians": [
+                        0.284,
+                        -0.026,
+                        0.059
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.215,
+                    "null_medians": [
+                        0.396,
+                        0.499,
+                        -0.0
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_STABLE"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.049,
+                    "medians": [
+                        -0.024,
+                        0.092,
+                        0.063
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.06,
+                    "null_medians": [
+                        -0.108,
+                        0.031,
+                        0.001
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_STABLE"
+                }
+            },
+            "TSLA": {
+                "realistic": {
+                    "candidate_dispersion": 0.151,
+                    "medians": [
+                        -0.285,
+                        0.018,
+                        0.048
+                    ],
+                    "n_folds": 24,
+                    "null_dispersion": 0.066,
+                    "null_medians": [
+                        0.13,
+                        -0.0,
+                        -0.019
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_DEPENDENT"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.136,
+                    "medians": [
+                        -0.254,
+                        0.019,
+                        0.049
+                    ],
+                    "n_folds": 24,
+                    "null_dispersion": 0.034,
+                    "null_medians": [
+                        0.063,
+                        0.007,
+                        -0.019
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_DEPENDENT"
+                }
+            },
+            "XOM": {
+                "realistic": {
+                    "candidate_dispersion": 0.005,
+                    "medians": [
+                        -0.009,
+                        0.001
+                    ],
+                    "n_folds": 75,
+                    "null_dispersion": 0.003,
+                    "null_medians": [
+                        -0.001,
+                        -0.007
+                    ],
+                    "segments": [
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "CONSISTENT_WITH_NOISE"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.004,
+                    "medians": [
+                        -0.008,
+                        0.001
+                    ],
+                    "n_folds": 75,
+                    "null_dispersion": 0.005,
+                    "null_medians": [
+                        0.004,
+                        -0.006
+                    ],
+                    "segments": [
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "CONSISTENT_WITH_NOISE"
+                }
+            }
+        },
+        "2": {
+            "AAPL": {
+                "realistic": {
+                    "candidate_dispersion": 0.029,
+                    "medians": [
+                        0.066,
+                        -0.008,
+                        0.044,
+                        0.011
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.033,
+                    "null_medians": [
+                        -0.042,
+                        -0.02,
+                        0.037,
+                        0.031
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent",
+                        "calm"
+                    ],
+                    "verdict": "REGIME_STABLE"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.029,
+                    "medians": [
+                        0.071,
+                        -0.003,
+                        0.046,
+                        0.012
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.028,
+                    "null_medians": [
+                        -0.025,
+                        -0.011,
+                        0.04,
+                        0.032
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent",
+                        "calm"
+                    ],
+                    "verdict": "REGIME_STABLE"
+                }
+            },
+            "AMZN": {
+                "realistic": {
+                    "candidate_dispersion": 0.104,
+                    "medians": [
+                        -0.175,
+                        -0.042,
+                        0.08
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.024,
+                    "null_medians": [
+                        -0.022,
+                        -0.007,
+                        0.035
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_DEPENDENT"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.097,
+                    "medians": [
+                        -0.156,
+                        -0.039,
+                        0.082
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.019,
+                    "null_medians": [
+                        -0.007,
+                        -0.002,
+                        0.036
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_DEPENDENT"
+                }
+            },
+            "GOOGL": {
+                "realistic": {
+                    "candidate_dispersion": 0.054,
+                    "medians": [
+                        0.037,
+                        -0.078,
+                        0.034
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.052,
+                    "null_medians": [
+                        -0.112,
+                        0.005,
+                        -0.009
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_STABLE"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.054,
+                    "medians": [
+                        0.042,
+                        -0.076,
+                        0.036
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.039,
+                    "null_medians": [
+                        -0.081,
+                        0.01,
+                        -0.008
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_STABLE"
+                }
+            },
+            "JNJ": {
+                "realistic": {
+                    "candidate_dispersion": 0.008,
+                    "medians": [
+                        -0.005,
+                        0.012
+                    ],
+                    "n_folds": 75,
+                    "null_dispersion": 0.022,
+                    "null_medians": [
+                        -0.031,
+                        0.012
+                    ],
+                    "segments": [
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "CONSISTENT_WITH_NOISE"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.008,
+                    "medians": [
+                        -0.004,
+                        0.012
+                    ],
+                    "n_folds": 75,
+                    "null_dispersion": 0.019,
+                    "null_medians": [
+                        -0.024,
+                        0.013
+                    ],
+                    "segments": [
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "CONSISTENT_WITH_NOISE"
+                }
+            },
+            "JPM": {
+                "realistic": {
+                    "candidate_dispersion": 0.04,
+                    "medians": [
+                        -0.046,
+                        0.029,
+                        0.047
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.016,
+                    "null_medians": [
+                        -0.039,
+                        -0.003,
+                        -0.009
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "CONSISTENT_WITH_NOISE"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.037,
+                    "medians": [
+                        -0.038,
+                        0.028,
+                        0.047
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.012,
+                    "null_medians": [
+                        -0.027,
+                        0.002,
+                        -0.008
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "CONSISTENT_WITH_NOISE"
+                }
+            },
+            "META": {
+                "realistic": {
+                    "candidate_dispersion": 0.096,
+                    "medians": [
+                        -0.229,
+                        -0.101,
+                        0.006
+                    ],
+                    "n_folds": 19,
+                    "null_dispersion": 0.056,
+                    "null_medians": [
+                        -0.019,
+                        0.045,
+                        -0.093
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_STABLE"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.093,
+                    "medians": [
+                        -0.22,
+                        -0.1,
+                        0.008
+                    ],
+                    "n_folds": 19,
+                    "null_dispersion": 0.055,
+                    "null_medians": [
+                        -0.015,
+                        0.045,
+                        -0.09
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_STABLE"
+                }
+            },
+            "MSFT": {
+                "realistic": {
+                    "candidate_dispersion": 0.006,
+                    "medians": [
+                        -0.066,
+                        -0.077
+                    ],
+                    "n_folds": 75,
+                    "null_dispersion": 0.003,
+                    "null_medians": [
+                        -0.023,
+                        -0.03
+                    ],
+                    "segments": [
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_STABLE_LOSS"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.006,
+                    "medians": [
+                        -0.063,
+                        -0.074
+                    ],
+                    "n_folds": 75,
+                    "null_dispersion": 0.008,
+                    "null_medians": [
+                        -0.013,
+                        -0.029
+                    ],
+                    "segments": [
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_STABLE_LOSS"
+                }
+            },
+            "NVDA": {
+                "realistic": {
+                    "candidate_dispersion": 0.162,
+                    "medians": [
+                        0.24,
+                        -0.155,
+                        0.006
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.215,
+                    "null_medians": [
+                        0.396,
+                        0.499,
+                        -0.0
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_STABLE"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.08,
+                    "medians": [
+                        -0.17,
+                        -0.019,
+                        0.014
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.06,
+                    "null_medians": [
+                        -0.108,
+                        0.031,
+                        0.001
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_STABLE"
+                }
+            },
+            "TSLA": {
+                "realistic": {
+                    "candidate_dispersion": 0.072,
+                    "medians": [
+                        -0.132,
+                        0.022,
+                        0.019
+                    ],
+                    "n_folds": 24,
+                    "null_dispersion": 0.066,
+                    "null_medians": [
+                        0.13,
+                        -0.0,
+                        -0.019
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_STABLE"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.028,
+                    "medians": [
+                        -0.038,
+                        0.022,
+                        0.02
+                    ],
+                    "n_folds": 24,
+                    "null_dispersion": 0.034,
+                    "null_medians": [
+                        0.063,
+                        0.007,
+                        -0.019
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "CONSISTENT_WITH_NOISE"
+                }
+            },
+            "XOM": {
+                "realistic": {
+                    "candidate_dispersion": 0.015,
+                    "medians": [
+                        -0.028,
+                        0.002
+                    ],
+                    "n_folds": 75,
+                    "null_dispersion": 0.003,
+                    "null_medians": [
+                        -0.001,
+                        -0.007
+                    ],
+                    "segments": [
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "CONSISTENT_WITH_NOISE"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.015,
+                    "medians": [
+                        -0.025,
+                        0.004
+                    ],
+                    "n_folds": 75,
+                    "null_dispersion": 0.005,
+                    "null_medians": [
+                        0.004,
+                        -0.006
+                    ],
+                    "segments": [
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "CONSISTENT_WITH_NOISE"
+                }
+            }
+        },
+        "3": {
+            "AAPL": {
+                "realistic": {
+                    "candidate_dispersion": 0.046,
+                    "medians": [
+                        0.023,
+                        0.05,
+                        -0.061,
+                        -0.044
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.033,
+                    "null_medians": [
+                        -0.042,
+                        -0.02,
+                        0.037,
+                        0.031
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent",
+                        "calm"
+                    ],
+                    "verdict": "REGIME_STABLE"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.047,
+                    "medians": [
+                        0.025,
+                        0.052,
+                        -0.06,
+                        -0.045
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.028,
+                    "null_medians": [
+                        -0.025,
+                        -0.011,
+                        0.04,
+                        0.032
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent",
+                        "calm"
+                    ],
+                    "verdict": "REGIME_STABLE"
+                }
+            },
+            "AMZN": {
+                "realistic": {
+                    "candidate_dispersion": 0.056,
+                    "medians": [
+                        -0.131,
+                        -0.027,
+                        -0.001
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.024,
+                    "null_medians": [
+                        -0.022,
+                        -0.007,
+                        0.035
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_DEPENDENT"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.052,
+                    "medians": [
+                        -0.117,
+                        -0.015,
+                        0.001
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.019,
+                    "null_medians": [
+                        -0.007,
+                        -0.002,
+                        0.036
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_DEPENDENT"
+                }
+            },
+            "GOOGL": {
+                "realistic": {
+                    "candidate_dispersion": 0.074,
+                    "medians": [
+                        0.021,
+                        -0.08,
+                        0.101
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.052,
+                    "null_medians": [
+                        -0.112,
+                        0.005,
+                        -0.009
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_STABLE"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.072,
+                    "medians": [
+                        0.022,
+                        -0.074,
+                        0.103
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.039,
+                    "null_medians": [
+                        -0.081,
+                        0.01,
+                        -0.008
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_STABLE"
+                }
+            },
+            "JNJ": {
+                "realistic": {
+                    "candidate_dispersion": 0.004,
+                    "medians": [
+                        -0.001,
+                        -0.01
+                    ],
+                    "n_folds": 75,
+                    "null_dispersion": 0.022,
+                    "null_medians": [
+                        -0.031,
+                        0.012
+                    ],
+                    "segments": [
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "CONSISTENT_WITH_NOISE"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.005,
+                    "medians": [
+                        0.002,
+                        -0.008
+                    ],
+                    "n_folds": 75,
+                    "null_dispersion": 0.019,
+                    "null_medians": [
+                        -0.024,
+                        0.013
+                    ],
+                    "segments": [
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "CONSISTENT_WITH_NOISE"
+                }
+            },
+            "JPM": {
+                "realistic": {
+                    "candidate_dispersion": 0.037,
+                    "medians": [
+                        -0.044,
+                        0.023,
+                        0.043
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.016,
+                    "null_medians": [
+                        -0.039,
+                        -0.003,
+                        -0.009
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "CONSISTENT_WITH_NOISE"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.036,
+                    "medians": [
+                        -0.04,
+                        0.025,
+                        0.043
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.012,
+                    "null_medians": [
+                        -0.027,
+                        0.002,
+                        -0.008
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "CONSISTENT_WITH_NOISE"
+                }
+            },
+            "META": {
+                "realistic": {
+                    "candidate_dispersion": 0.059,
+                    "medians": [
+                        -0.123,
+                        -0.059,
+                        0.02
+                    ],
+                    "n_folds": 19,
+                    "null_dispersion": 0.056,
+                    "null_medians": [
+                        -0.019,
+                        0.045,
+                        -0.093
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_STABLE"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.059,
+                    "medians": [
+                        -0.121,
+                        -0.06,
+                        0.022
+                    ],
+                    "n_folds": 19,
+                    "null_dispersion": 0.055,
+                    "null_medians": [
+                        -0.015,
+                        0.045,
+                        -0.09
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_STABLE"
+                }
+            },
+            "MSFT": {
+                "realistic": {
+                    "candidate_dispersion": 0.024,
+                    "medians": [
+                        -0.056,
+                        -0.105
+                    ],
+                    "n_folds": 75,
+                    "null_dispersion": 0.003,
+                    "null_medians": [
+                        -0.023,
+                        -0.03
+                    ],
+                    "segments": [
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_DEPENDENT"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.027,
+                    "medians": [
+                        -0.051,
+                        -0.105
+                    ],
+                    "n_folds": 75,
+                    "null_dispersion": 0.008,
+                    "null_medians": [
+                        -0.013,
+                        -0.029
+                    ],
+                    "segments": [
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_DEPENDENT"
+                }
+            },
+            "NVDA": {
+                "realistic": {
+                    "candidate_dispersion": 0.926,
+                    "medians": [
+                        -2.006,
+                        -0.056,
+                        -0.029
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.215,
+                    "null_medians": [
+                        0.396,
+                        0.499,
+                        -0.0
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_DEPENDENT"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.149,
+                    "medians": [
+                        -0.311,
+                        0.031,
+                        -0.03
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.06,
+                    "null_medians": [
+                        -0.108,
+                        0.031,
+                        0.001
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_DEPENDENT"
+                }
+            },
+            "TSLA": {
+                "realistic": {
+                    "candidate_dispersion": 0.057,
+                    "medians": [
+                        -0.077,
+                        0.047,
+                        0.042
+                    ],
+                    "n_folds": 24,
+                    "null_dispersion": 0.066,
+                    "null_medians": [
+                        0.13,
+                        -0.0,
+                        -0.019
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_STABLE"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.054,
+                    "medians": [
+                        -0.069,
+                        0.047,
+                        0.042
+                    ],
+                    "n_folds": 24,
+                    "null_dispersion": 0.034,
+                    "null_medians": [
+                        0.063,
+                        0.007,
+                        -0.019
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_STABLE"
+                }
+            },
+            "XOM": {
+                "realistic": {
+                    "candidate_dispersion": 0.01,
+                    "medians": [
+                        -0.018,
+                        0.002
+                    ],
+                    "n_folds": 75,
+                    "null_dispersion": 0.003,
+                    "null_medians": [
+                        -0.001,
+                        -0.007
+                    ],
+                    "segments": [
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "CONSISTENT_WITH_NOISE"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.011,
+                    "medians": [
+                        -0.018,
+                        0.003
+                    ],
+                    "n_folds": 75,
+                    "null_dispersion": 0.005,
+                    "null_medians": [
+                        0.004,
+                        -0.006
+                    ],
+                    "segments": [
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "CONSISTENT_WITH_NOISE"
+                }
+            }
+        },
+        "5": {
+            "AAPL": {
+                "realistic": {
+                    "candidate_dispersion": 0.025,
+                    "medians": [
+                        -0.028,
+                        0.028,
+                        0.026,
+                        0.032
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.033,
+                    "null_medians": [
+                        -0.042,
+                        -0.02,
+                        0.037,
+                        0.031
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent",
+                        "calm"
+                    ],
+                    "verdict": "CONSISTENT_WITH_NOISE"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.024,
+                    "medians": [
+                        -0.025,
+                        0.03,
+                        0.025,
+                        0.032
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.028,
+                    "null_medians": [
+                        -0.025,
+                        -0.011,
+                        0.04,
+                        0.032
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent",
+                        "calm"
+                    ],
+                    "verdict": "CONSISTENT_WITH_NOISE"
+                }
+            },
+            "AMZN": {
+                "realistic": {
+                    "candidate_dispersion": 0.065,
+                    "medians": [
+                        0.001,
+                        -0.101,
+                        0.055
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.024,
+                    "null_medians": [
+                        -0.022,
+                        -0.007,
+                        0.035
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_DEPENDENT"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.065,
+                    "medians": [
+                        0.005,
+                        -0.101,
+                        0.055
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.019,
+                    "null_medians": [
+                        -0.007,
+                        -0.002,
+                        0.036
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_DEPENDENT"
+                }
+            },
+            "GOOGL": {
+                "realistic": {
+                    "candidate_dispersion": 0.028,
+                    "medians": [
+                        0.006,
+                        -0.061,
+                        -0.018
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.052,
+                    "null_medians": [
+                        -0.112,
+                        0.005,
+                        -0.009
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_STABLE"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.027,
+                    "medians": [
+                        0.007,
+                        -0.058,
+                        -0.019
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.039,
+                    "null_medians": [
+                        -0.081,
+                        0.01,
+                        -0.008
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_STABLE"
+                }
+            },
+            "JNJ": {
+                "realistic": {
+                    "candidate_dispersion": 0.006,
+                    "medians": [
+                        0.002,
+                        -0.01
+                    ],
+                    "n_folds": 75,
+                    "null_dispersion": 0.022,
+                    "null_medians": [
+                        -0.031,
+                        0.012
+                    ],
+                    "segments": [
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "CONSISTENT_WITH_NOISE"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.007,
+                    "medians": [
+                        0.003,
+                        -0.01
+                    ],
+                    "n_folds": 75,
+                    "null_dispersion": 0.019,
+                    "null_medians": [
+                        -0.024,
+                        0.013
+                    ],
+                    "segments": [
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "CONSISTENT_WITH_NOISE"
+                }
+            },
+            "JPM": {
+                "realistic": {
+                    "candidate_dispersion": 0.043,
+                    "medians": [
+                        -0.057,
+                        0.019,
+                        0.044
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.016,
+                    "null_medians": [
+                        -0.039,
+                        -0.003,
+                        -0.009
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_DEPENDENT"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.042,
+                    "medians": [
+                        -0.053,
+                        0.021,
+                        0.045
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.012,
+                    "null_medians": [
+                        -0.027,
+                        0.002,
+                        -0.008
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_DEPENDENT"
+                }
+            },
+            "META": {
+                "realistic": {
+                    "candidate_dispersion": 0.05,
+                    "medians": [
+                        -0.075,
+                        -0.158,
+                        -0.039
+                    ],
+                    "n_folds": 19,
+                    "null_dispersion": 0.056,
+                    "null_medians": [
+                        -0.019,
+                        0.045,
+                        -0.093
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_STABLE_LOSS"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.049,
+                    "medians": [
+                        -0.072,
+                        -0.155,
+                        -0.039
+                    ],
+                    "n_folds": 19,
+                    "null_dispersion": 0.055,
+                    "null_medians": [
+                        -0.015,
+                        0.045,
+                        -0.09
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_STABLE_LOSS"
+                }
+            },
+            "MSFT": {
+                "realistic": {
+                    "candidate_dispersion": 0.013,
+                    "medians": [
+                        -0.009,
+                        -0.035
+                    ],
+                    "n_folds": 75,
+                    "null_dispersion": 0.003,
+                    "null_medians": [
+                        -0.023,
+                        -0.03
+                    ],
+                    "segments": [
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "CONSISTENT_WITH_NOISE"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.014,
+                    "medians": [
+                        -0.007,
+                        -0.035
+                    ],
+                    "n_folds": 75,
+                    "null_dispersion": 0.008,
+                    "null_medians": [
+                        -0.013,
+                        -0.029
+                    ],
+                    "segments": [
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "CONSISTENT_WITH_NOISE"
+                }
+            },
+            "NVDA": {
+                "realistic": {
+                    "candidate_dispersion": 0.126,
+                    "medians": [
+                        -0.237,
+                        0.032,
+                        0.028
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.215,
+                    "null_medians": [
+                        0.396,
+                        0.499,
+                        -0.0
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_STABLE"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.009,
+                    "medians": [
+                        0.048,
+                        0.044,
+                        0.027
+                    ],
+                    "n_folds": 28,
+                    "null_dispersion": 0.06,
+                    "null_medians": [
+                        -0.108,
+                        0.031,
+                        0.001
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "CONSISTENT_WITH_NOISE"
+                }
+            },
+            "TSLA": {
+                "realistic": {
+                    "candidate_dispersion": 0.126,
+                    "medians": [
+                        0.252,
+                        -0.045,
+                        0.03
+                    ],
+                    "n_folds": 24,
+                    "null_dispersion": 0.066,
+                    "null_medians": [
+                        0.13,
+                        -0.0,
+                        -0.019
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_STABLE"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.082,
+                    "medians": [
+                        0.167,
+                        -0.03,
+                        0.03
+                    ],
+                    "n_folds": 24,
+                    "null_dispersion": 0.034,
+                    "null_medians": [
+                        0.063,
+                        0.007,
+                        -0.019
+                    ],
+                    "segments": [
+                        "turbulent",
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "REGIME_DEPENDENT"
+                }
+            },
+            "XOM": {
+                "realistic": {
+                    "candidate_dispersion": 0.017,
+                    "medians": [
+                        -0.03,
+                        0.004
+                    ],
+                    "n_folds": 75,
+                    "null_dispersion": 0.003,
+                    "null_medians": [
+                        -0.001,
+                        -0.007
+                    ],
+                    "segments": [
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "CONSISTENT_WITH_NOISE"
+                },
+                "zero": {
+                    "candidate_dispersion": 0.016,
+                    "medians": [
+                        -0.028,
+                        0.004
+                    ],
+                    "n_folds": 75,
+                    "null_dispersion": 0.005,
+                    "null_medians": [
+                        0.004,
+                        -0.006
+                    ],
+                    "segments": [
+                        "calm",
+                        "turbulent"
+                    ],
+                    "verdict": "CONSISTENT_WITH_NOISE"
+                }
+            }
+        }
+    },
+    "seed": 42,
+    "signal": "momentum_signals (repaired: long previous 5-day cumulative log return), hold-carried per predeclared grid",
+    "singular_assets": [],
+    "summary": {
+        "1": {
+            "NO_EDGE": 10
+        },
+        "2": {
+            "NO_EDGE": 10
+        },
+        "3": {
+            "NO_EDGE": 10
+        },
+        "5": {
+            "NO_EDGE": 10
+        }
+    },
+    "temporal_profile_rule": "NO_EDGE: no COST_ROBUST_EDGE/COST_FRAGILE_EDGE at any hold; SINGULAR: COST_ROBUST_EDGE at exactly one hold, none fragile; HOLD_STABLE_EDGE: COST_ROBUST_EDGE at every hold; HOLD_FRAGILE: otherwise (edge at >=1 hold but not stable).",
+    "test": 84,
+    "ticker_order": [
+        "AAPL",
+        "MSFT",
+        "GOOGL",
+        "AMZN",
+        "META",
+        "NVDA",
+        "TSLA",
+        "JPM",
+        "JNJ",
+        "XOM"
+    ],
+    "train": 252,
+    "warmup": 60,
+    "window": 60
+}
+[0m
+[0m# [0mTodos
+[✓] Inspect framework APIs, existing hold script, repaired lb5 baseline artifact
+[✓] Predeclare hold grid (1,2,3,5) at lb5, zero+realistic cost; write bounded check script
+[✓] Run check grid, classify predeclared rule, write independent verifier and run it
+[✓] Run regression suite; verify determinism/cross-checks
+[•] Write agent_10.json durable record with exactly one next action
+[0m
+[0m→ [0mRead state/worker_progress.md[90m [limit=40][0m
+[0m
+[0m← [0mEdit state/worker_progress.md
+Index: /home/runner/work/X/X/state/worker_progress.md
+===================================================================
+--- /home/runner/work/X/X/state/worker_progress.md
++++ /home/runner/work/X/X/state/worker_progress.md
+@@ -2,8 +2,8 @@
+ 
+ activation_id: 49140202892
+ agent_number: 10
+ task_id: R-002
+-phase: AGENT_10_START
+-status: RUNNING
+-last_verified_milestone: controller-started fresh Kilo session
+-next_bounded_action: execute the declared focused task
++phase: AGENT_10_GRID_VERIFIED
++status: VERIFIED
++last_verified_milestone: R-002 hold grid (lb5 fixed, holds 1/2/3/5, zero+realistic) NO_EDGE 40/40 cells, HORIZON_DESTROYED; independent verifier Gates 1-4 MATCH (incl. H=1 vs agent_02 lb5); 173/173 tests pass
++next_bounded_action: append bounded record-correction addendum (R-001-FOLLOWUP-2) superseding always-short/always-long published verdicts in LEARNING_STATE.md and STATE.md
+
+[0m
+[0m← [0mWrite state/campaign/runs/49140202892/agents/agent_10.json
+Wrote file successfully.
+[0m
+[0m$ [0mpython3 -m json.tool state/campaign/runs/49140202892/agents/agent_10.json
+Expecting ',' delimiter: line 10 column 1510 (char 2074)
+[0m
+[0m→ [0mRead state/campaign/runs/49140202892/agents/agent_10.json[90m [offset=8, limit=6][0m
+[0m
+[0m← [0mEdit state/campaign/runs/49140202892/agents/agent_10.json
+Index: /home/runner/work/X/X/state/campaign/runs/49140202892/agents/agent_10.json
+===================================================================
+--- /home/runner/work/X/X/state/campaign/runs/49140202892/agents/agent_10.json
++++ /home/runner/work/X/X/state/campaign/runs/49140202892/agents/agent_10.json
+@@ -6,9 +6,9 @@
+ "task_id": "R-002",
+ "objective": "Test a fixed lookback-5 momentum signal with a predeclared small holding-period set using the existing walk-forward/null methodology.",
+ "bottleneck": "The current evidence is strongest for one-day holding, so temporal robustness is still partly unresolved.",
+ "question": "Does the qualified momentum effect survive a small predeclared holding-period variation without becoming a single-point timing artifact?",
+-"action": "Reconciled the contract's stale premise with durable evidence: the 'qualified momentum effect' at H=1 was proven by agents 02/06/08 to be an always-long buy-and-hold artifact; repaired lb5 momentum is NO_EDGE at hold=1 (verified MATCH, twice), so the temporal-robustness question reduces to whether any predeclared hold rescues a zero-cost edge. Predeclared (in the check docstring, before execution) lookback fixed at 5, holds (1,2,3,5) per the committed exploratory script's grid, zero+realistic cost, same walk-forward (252/84/60/60), 4 volatility blocks, matched coin-flip null under the same cost config, per-cell rule (COST_ROBUST_EDGE only if realistic holds; COST_FRAGILE_EDGE if zero holds only; NO_EDGE if zero fails), temporal profiles (NO_EDGE/SINGULAR/HOLD_FRAGILE/HOLD_STABLE_EDGE) and universe effect classes (HORIZON_STABLE/SENSITIVE/SINGULAR/DESTROYED) with declared precedence. Built bounded check research/checks/momentum_hold_cost_sensitivity.py mirroring the agent_02/08 pattern (hold-carry transform past-only reindexed; segment-local semantics per stress_segments signals_fn), ran the 40-cell grid (manifest 10/10 OK, preflight PASSED 57 checks, leakage PASS AMZN/JPM at every hold, balanced weights, position changes falling with hold as expected: AMZN 907/676/542/454), with in-check determinism. First verifier run found candidate medians/segments MATCH everywhere but null medians mismatched everywhere; root-caused to noise_benchmark seeding from param_grid values ({"hold":h} vs {"lookback":5}), repaired the check to bind hold by closure under the agent_02/08 {"lookback":5} key, re-ran check and independent verifier research/checks/verify_momentum_hold_cost_sensitivity.py (fresh walk_forward/noise_benchmark path, local vol-block/segment/signal/hold re-implementations; Gate 1 AMZN/JPM all cells, Gate 2 zero-cost all tickers, Gate 3 classification+profile re-derivation, Gate 4 H=1 cross-check vs verified agent_02 lb5 grid, determinism). No lookback tuned, no hold chosen after results, universe fixed at the 10-asset manifest.",
++"action": "Reconciled the contract's stale premise with durable evidence: the 'qualified momentum effect' at H=1 was proven by agents 02/06/08 to be an always-long buy-and-hold artifact; repaired lb5 momentum is NO_EDGE at hold=1 (verified MATCH, twice), so the temporal-robustness question reduces to whether any predeclared hold rescues a zero-cost edge. Predeclared (in the check docstring, before execution) lookback fixed at 5, holds (1,2,3,5) per the committed exploratory script's grid, zero+realistic cost, same walk-forward (252/84/60/60), 4 volatility blocks, matched coin-flip null under the same cost config, per-cell rule (COST_ROBUST_EDGE only if realistic holds; COST_FRAGILE_EDGE if zero holds only; NO_EDGE if zero fails), temporal profiles (NO_EDGE/SINGULAR/HOLD_FRAGILE/HOLD_STABLE_EDGE) and universe effect classes (HORIZON_STABLE/SENSITIVE/SINGULAR/DESTROYED) with declared precedence. Built bounded check research/checks/momentum_hold_cost_sensitivity.py mirroring the agent_02/08 pattern (hold-carry transform past-only reindexed; segment-local semantics per stress_segments signals_fn), ran the 40-cell grid (manifest 10/10 OK, preflight PASSED 57 checks, leakage PASS AMZN/JPM at every hold, balanced weights, position changes falling with hold as expected: AMZN 907/676/542/454), with in-check determinism. First verifier run found candidate medians/segments MATCH everywhere but null medians mismatched everywhere; root-caused to noise_benchmark seeding from param_grid values ({hold:h} vs {lookback:5}), repaired the check to bind hold by closure under the agent_02/08 {lookback:5} key, re-ran check and independent verifier research/checks/verify_momentum_hold_cost_sensitivity.py (fresh walk_forward/noise_benchmark path, local vol-block/segment/signal/hold re-implementations; Gate 1 AMZN/JPM all cells, Gate 2 zero-cost all tickers, Gate 3 classification+profile re-derivation, Gate 4 H=1 cross-check vs verified agent_02 lb5 grid, determinism). No lookback tuned, no hold chosen after results, universe fixed at the 10-asset manifest.",
+ "changed": [
+   "research/checks/momentum_hold_cost_sensitivity.py (new bounded predeclared check: manifest/preflight/leakage gates, signal-balance audit, fixed lb5 x holds 1/2/3/5 x zero/realistic x 10 tickers, matched nulls under same cost config via agent_02/08 seed convention, determinism, classification + temporal-profile rules declared pre-execution)",
+   "research/checks/verify_momentum_hold_cost_sensitivity.py (new independent verifier: fresh walk_forward + noise_benchmark recomputation with locally re-implemented vol blocks/segments/repaired-momentum/hold-carry, Gates 1-4 incl. H=1 reproduction of the verified agent_02 lb5 grid, determinism)",
+   "state/check_artifacts/momentum_hold_cost_sensitivity_results.json (new reproducible artifact with per-cell medians/nulls/verdicts, classifications, temporal profiles, universe effect classification HORIZON_DESTROYED)",
+
+[0m
+[0m$ [0mpython3 -m json.tool state/campaign/runs/49140202892/agents/agent_10.json
+{
+    "agent_number": 10,
+    "global_agent_number": 10,
+    "campaign_slot": 10,
+    "role": "HIGHER_ORDER_OBJECTIVE",
+    "task_id": "R-002",
+    "objective": "Test a fixed lookback-5 momentum signal with a predeclared small holding-period set using the existing walk-forward/null methodology.",
+    "bottleneck": "The current evidence is strongest for one-day holding, so temporal robustness is still partly unresolved.",
+    "question": "Does the qualified momentum effect survive a small predeclared holding-period variation without becoming a single-point timing artifact?",
+    "action": "Reconciled the contract's stale premise with durable evidence: the 'qualified momentum effect' at H=1 was proven by agents 02/06/08 to be an always-long buy-and-hold artifact; repaired lb5 momentum is NO_EDGE at hold=1 (verified MATCH, twice), so the temporal-robustness question reduces to whether any predeclared hold rescues a zero-cost edge. Predeclared (in the check docstring, before execution) lookback fixed at 5, holds (1,2,3,5) per the committed exploratory script's grid, zero+realistic cost, same walk-forward (252/84/60/60), 4 volatility blocks, matched coin-flip null under the same cost config, per-cell rule (COST_ROBUST_EDGE only if realistic holds; COST_FRAGILE_EDGE if zero holds only; NO_EDGE if zero fails), temporal profiles (NO_EDGE/SINGULAR/HOLD_FRAGILE/HOLD_STABLE_EDGE) and universe effect classes (HORIZON_STABLE/SENSITIVE/SINGULAR/DESTROYED) with declared precedence. Built bounded check research/checks/momentum_hold_cost_sensitivity.py mirroring the agent_02/08 pattern (hold-carry transform past-only reindexed; segment-local semantics per stress_segments signals_fn), ran the 40-cell grid (manifest 10/10 OK, preflight PASSED 57 checks, leakage PASS AMZN/JPM at every hold, balanced weights, position changes falling with hold as expected: AMZN 907/676/542/454), with in-check determinism. First verifier run found candidate medians/segments MATCH everywhere but null medians mismatched everywhere; root-caused to noise_benchmark seeding from param_grid values ({hold:h} vs {lookback:5}), repaired the check to bind hold by closure under the agent_02/08 {lookback:5} key, re-ran check and independent verifier research/checks/verify_momentum_hold_cost_sensitivity.py (fresh walk_forward/noise_benchmark path, local vol-block/segment/signal/hold re-implementations; Gate 1 AMZN/JPM all cells, Gate 2 zero-cost all tickers, Gate 3 classification+profile re-derivation, Gate 4 H=1 cross-check vs verified agent_02 lb5 grid, determinism). No lookback tuned, no hold chosen after results, universe fixed at the 10-asset manifest.",
+    "changed": [
+        "research/checks/momentum_hold_cost_sensitivity.py (new bounded predeclared check: manifest/preflight/leakage gates, signal-balance audit, fixed lb5 x holds 1/2/3/5 x zero/realistic x 10 tickers, matched nulls under same cost config via agent_02/08 seed convention, determinism, classification + temporal-profile rules declared pre-execution)",
+        "research/checks/verify_momentum_hold_cost_sensitivity.py (new independent verifier: fresh walk_forward + noise_benchmark recomputation with locally re-implemented vol blocks/segments/repaired-momentum/hold-carry, Gates 1-4 incl. H=1 reproduction of the verified agent_02 lb5 grid, determinism)",
+        "state/check_artifacts/momentum_hold_cost_sensitivity_results.json (new reproducible artifact with per-cell medians/nulls/verdicts, classifications, temporal profiles, universe effect classification HORIZON_DESTROYED)",
+        "state/worker_progress.md (milestone update: AGENT_10_GRID_VERIFIED)"
+    ],
+    "verified": [
+        "Check executed (research/checks/momentum_hold_cost_sensitivity.py, exit 0): manifest 10/10 OK, preflight PASSED (57 checks), leakage PASS on AMZN/JPM at holds 1/2/3/5 (balanced weights, e.g. AMZN hold=3 +1=2493 -1=1967; position changes 907/676/542/454 falling with hold), determinism r1==r2 asserted in-check. Classifications: NO_EDGE in all 40 cells (every hold x 10 tickers); temporal profiles NO_EDGE 10/10; universe effect HORIZON_DESTROYED.",
+        "Independent verifier executed (research/checks/verify_momentum_hold_cost_sensitivity.py, exit 0): Gate 1 AMZN/JPM x holds x costs MATCH; Gate 2 zero-cost all-ticker recomputation MATCH; Gate 3 classifications/profiles/effect re-derived MATCH (NO_EDGE 10/10 at each hold, HORIZON_DESTROYED); Gate 4 H=1 zero+realistic medians/nulls/segments reproduce the verified agent_02 lb5 cells exactly for all 10 tickers; determinism identical.",
+        "Regression suite after all changes: python3 -m unittest discover -s tests -> Ran 173 tests, OK.",
+        "Cell detail (artifact): zero-cost medians are mixed-sign at every hold, e.g. hold=2 AAPL [0.071,-0.003,0.046,0.012] (one negative segment), hold=3 AMZN [-0.117,-0.015,0.001], hold=5 META [-0.072,-0.155,-0.039] REGIME_STABLE_LOSS, hold=5 NVDA zero [+0.048,+0.044,+0.027] with verdict CONSISTENT_WITH_NOISE (within abs 0.05 tolerance band, so fails the robust-edge condition). No cell satisfies the predeclared robust-edge condition at zero cost, so no cost question survives."
+    ],
+    "unverified": [
+        "Segment-local hold anchoring: per-segment signals are recomputed on the segment slice with rebalance anchors at slice-local lookback + k*hold, matching the committed exploratory script and the agent_02/08 per-segment pattern; a globally-anchored carry (anchors from series start) is a different parameterization and was not run (out of scope; the contract forbids post-hoc variant shopping).",
+        "The committed exploratory research/checks/momentum_hold_period_sensitivity.py (pre-repair signal, no cost model) remains unexecuted and is superseded for R-002 by this repaired-signal cost grid; its H=1 column would have reproduced the always-long artifact, not repaired momentum.",
+        "NVDA realistic-cost cells show extreme non-monotone cost responses (e.g. hold=3 medians [-2.006,-0.056,-0.029] realistic vs [-0.311,0.031,-0.030] zero-cost), consistent with the per-share cost pathology diagnosed by agents 02/08; classified NO_EDGE (zero-cost condition fails first) and not used as evidence for or against cost robustness.",
+        "This activation does not rewrite LEARNING_STATE.md/STATE.md verdicts (R-001-FOLLOWUP-2 remains the bounded correction); it supplies the repaired hold-grid artifact that correction must cite."
+    ],
+    "observed_effect": "Predeclared temporal robustness is decisively negative: repaired lookback-5 momentum carries NO_EDGE in all 40 hold x cost cells, with mixed-sign zero-cost medians at every hold (1/2/3/5) on the 10-asset universe. The effect is neither horizon-stable (no edge at any hold) nor a single-point timing artifact confined to H=1 \u2014 there is no repaired edge at any predeclared hold; Gate 4 anchors the H=1 column to the twice-verified agent_02 lb5 result, so the negative does not rest on the new hold transform.",
+    "uncertainty_targeted": "Does the qualified momentum effect survive a small predeclared holding-period variation without becoming a single-point timing artifact?",
+    "uncertainty_reduced": "Temporal robustness is now classified reproducibly and independently verified: HORIZON_DESTROYED for repaired lb5 momentum over holds 1/2/3/5 at zero and realistic cost. The remaining uncertainty is no longer 'which hold is best' (none carries an edge) but whether any differently-parameterized direction bet (different lookback/hold/sizing, still owed by the record correction R-001-FOLLOWUP-2) deserves testing at all; the superseded always-long SUPPORTED admission must not be carried forward as candidate evidence.",
+    "process_decision": "RETAIN",
+    "research_result": "VERIFIED NEGATIVE. Repaired momentum, lookback fixed 5, holds 1/2/3/5, zero/realistic, matched null, 10 tickers: NO_EDGE in 40/40 cells; temporal profiles NO_EDGE 10/10; universe effect HORIZON_DESTROYED. Independent verifier MATCH on Gates 1-4 (incl. H=1 reproduction of the verified agent_02 lb5 grid for all 10 tickers at both costs); determinism identical; 173/173 tests pass. The published one-day SUPPORTED momentum verdict was the always-long artifact; the repaired signal has no temporal-robust edge at any predeclared hold.",
+    "decision": "VERIFIED_NEGATIVE_RESULT",
+    "next": "Append the bounded record-correction addendum (R-001-FOLLOWUP-2) to LEARNING_STATE.md and STATE.md superseding the published always-short FALSIFIED reversal verdict and the buy-and-hold SUPPORTED momentum admission, citing state/check_artifacts/reversal_cost_sensitivity_results.json, momentum_cost_sensitivity_results.json, and momentum_hold_cost_sensitivity_results.json.",
+    "candidate_tasks": [
+        {
+            "bottleneck": "The campaign selector question (P-001-FOLLOWUP-5) remains UNVERIFIED: distinct-cell advancement with decisive gain is demonstrated (agent_08) but was reached via frontier-first ordering, and completion-blind duplicates persist in campaign_status.json. This cell (R-002) now provides a second distinct downstream outcome: it completed via the controller-selected task contract despite the queue still carrying duplicate assignments.",
+            "complexity": "LOW",
+            "deliverable": "A fifth downstream-evidence addendum reclassifying the completion-aware selector variant only after inspecting whether R-002's completion departs from frontier-first Next beyond the candidate chain, or after the controller shows no VERIFIED_SESSION task_id re-assigned across a further multi-agent window.",
+            "downstream_leverage": "HIGH",
+            "effort": "LOW",
+            "evidence_basis": "agent_09.json UNVERIFIED (attribution confounded); agent_10.json R-002 VERIFIED_NEGATIVE_RESULT (HORIZON_DESTROYED) as a distinct downstream cell beyond R-001-FOLLOWUP-1; task_queue/campaign_status durable records for duplicate-selection audit.",
+            "execution_risk": "LOW",
+            "expected_information_gain": "HIGH",
+            "falsification_power": "HIGH",
+            "objective": "Inspect durable records after R-002 completion to judge whether the gain is attributable beyond frontier-first Next and whether completion-blind re-selection has ceased, per the P-001-FOLLOWUP-5 stop condition.",
+            "out_of_scope": "Do not redesign the controller architecture in this task, add a numerical reward score, rerun prior frontier experiments, or reclassify on worker self-reports alone.",
+            "primary_question": "Does a demonstrably completion-aware selector produce verified gain separable from frontier-first ordering?",
+            "role": "LEARNING_PROCESS",
+            "scope": "Durable campaign records from run 49140202892 plus LEARNING_STATE frontier history; one bounded addendum judgment.",
+            "status": "OPEN",
+            "stop_condition": "Stop once the addendum classifies the variant RETAIN/REJECT/UNVERIFIED from distinct downstream records (now including R-002) or states why evidence remains insufficient.",
+            "success_criterion": "The addendum states RETAIN/REJECT/UNVERIFIED for the completion-aware selector variant from distinct downstream records, or why evidence is still insufficient.",
+            "task_id": "P-001-FOLLOWUP-6",
+            "tests_preceding_process": false,
+            "verifiability": "HIGH",
+            "verification_requirement": "Controller-side validation plus inspection of cited durable campaign records."
+        }
+    ],
+    "complexity_added": "LOW",
+    "failure_class": "NONE",
+    "task_selection_observation": "IMPROVED"
+}
+[0m
+[0m# [0mTodos
+[✓] Inspect framework APIs, existing hold script, repaired lb5 baseline artifact
+[✓] Predeclare hold grid (1,2,3,5) at lb5, zero+realistic cost; write bounded check script
+[✓] Run check grid, classify predeclared rule, write independent verifier and run it
+[✓] Run regression suite; verify determinism/cross-checks
+[✓] Write agent_10.json durable record with exactly one next action
+[0m
+R-002 complete. Evidence gate satisfied; stopping per the contract's stop condition.
+
