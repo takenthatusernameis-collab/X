@@ -1,0 +1,62 @@
+{
+  "agent_number": 3,
+  "role": "LEARNING_PROCESS",
+  "task_id": "P-002",
+  "objective": "Audit resolved frontier cells and task history for duplicate or near-duplicate work and determine whether a minimal novelty guard is sufficient.",
+  "bottleneck": "Research efficiency depends on preserving negative evidence strongly enough to redirect search.",
+  "question": "Does the durable history adequately prevent repeating equivalent experiments when a frontier cell is already resolved?",
+  "action": "Inspected state/LEARNING_STATE.md frontier table and learning history, state/STATE.md cell records, research/checks/*.py and state/check_artifacts/* inventory, state/campaign/task_queue.json (initial vs current status), and .github/scripts/campaign_controller.py selection semantics (TASK_STATUSES, OPEN-only selection). Cross-mapped every RESOLVED/FALSIFIED/TESTED frontier cell to its check+artifact pair and every OPEN queue task to its nearest resolved neighbor. Proposed at most one minimal change: retain the existing frontier-plus-queue guard, adding only an evidence_basis requirement that a candidate task name its nearest resolved neighbor and the dimension that distinguishes it.",
+  "changed": [
+    "state/campaign/runs/49232544430/agents/agent_03.json (this record)",
+    "state/worker_progress.md (milestone update to COMPLETE for agent 03)"
+  ],
+  "verified": [
+    "Frontier cells in state/LEARNING_STATE.md:19-35 each closed once with distinct signal classes and matching artifacts (mean_reversion_results.json, cross_sectional_relative_strength_results.json, volatility_targeting_results.json, momentum_results.json, momentum_lookback_sweep_results.json, momentum_longer_horizon_results.json, cross_sectional_momentum_results.json, breakout_20day_cont_results.json); no duplicate check/artifact pair for an equivalent experiment found in research/checks/ or state/check_artifacts/ inventory",
+    "state/LEARNING_STATE.md:11-13 records the frontier-first ordering MA crossover -> reversal -> CSRS -> volatility targeting -> momentum with each cell closed decisively and an explicit 'no equivalent re-tests' RETAIN decision",
+    "state/campaign/task_queue.json: R-001 and R-004 are RESOLVED, P-002 SELECTED, R-002/R-003/R-005 and P-003/P-004/P-005/P-006 remain OPEN; .github/scripts/campaign_controller.py:223 selects only status==OPEN tasks for a role and :300-304 transitions completed tasks to RESOLVED/REJECTED/DEFERRED, so resolved tasks are mechanically excluded from re-selection",
+    "Every OPEN research task (R-002 holding-period, R-003 volatility gate, R-005 vol-normalized sizing) varies a dimension not yet tested on the qualified momentum signal (hold period, regime gate, sizing), distinct from resolved lookback (3/5/10), horizon (20/60), cost (x0-x3), and breakout cells; no OPEN task restates a resolved objective verbatim",
+    "No code changed this activation; audit-only inspection, so no regression suite was required or run. Verification is by cited durable files above, not by agent confidence"
+  ],
+  "unverified": [
+    "Whether a future agent will correctly read the prose frontier table (state/LEARNING_STATE.md) rather than relying only on queue status; the guard is semantic, not machine-checked, so a near-duplicate phrased as a new dimension could still slip through",
+    "Whether R-003 (past-only volatility gate on momentum) and R-005 (volatility-normalized sizing) are judged by later agents as distinct from the falsified MA regime filters and volatility-targeting cells in state/LEARNING_STATE.md:24-29; their evidence_basis fields assert distinctness but no controller check enforces it",
+    "Long-run duplicate rate beyond this campaign window; only the durable frontier, queue, and check/artifact inventory in this repository were audited"
+  ],
+  "observed_effect": "Duplicate avoidance is currently effective in observed history: six frontier cells closed in order with no equivalent re-tests, RESOLVED queue tasks are excluded by OPEN-only selection, and all OPEN tasks target untested robustness dimensions of the qualified momentum evidence rather than repeating closed cells. The residual risk is purely semantic: novelty rests on an agent reading LEARNING_STATE prose and on evidence_basis text, with no machine check that a new candidate names its nearest resolved neighbor. A one-line evidence_basis requirement (nearest resolved neighbor + distinguishing dimension) closes that gap at negligible complexity, so RETAIN the existing guard with that minimal strengthening rather than building a metadata system.",
+  "uncertainty_targeted": "Does the durable history adequately prevent repeating equivalent experiments when a frontier cell is already resolved?",
+  "uncertainty_reduced": "Resolved frontier cells, their artifacts, and queue statuses were cross-mapped: no duplicate or near-duplicate experiment was found, RESOLVED tasks cannot be re-selected under OPEN-only semantics, and each OPEN task's novelty claim was checked against its nearest resolved neighbor. Residual uncertainty is limited to future semantic misjudgment by agents, addressed by the single proposed evidence_basis strengthening.",
+  "process_decision": "RETAIN",
+  "research_result": "No duplicate-work incident found in durable history; frontier-first ordering and RESOLVED-status exclusion prevented equivalent re-tests across reversal, CSRS, volatility-targeting, momentum lookback/horizon/cost, cross-sectional momentum, and breakout cells. Novelty guard is sufficient as a prose-plus-status mechanism, with one minimal strengthening proposed for candidate-task evidence_basis.",
+  "decision": "RETAIN",
+  "next": "Before selecting R-002, R-003, or R-005, require the selecting record to name the nearest resolved cell and the distinguishing dimension in evidence_basis (one line), then run R-002 through the gate stack.",
+  "candidate_tasks": [
+    {
+      "bottleneck": "Novelty currently depends on agents reading prose frontier state; a near-duplicate candidate could pass if its distinguishing dimension is not stated.",
+      "complexity": "LOW",
+      "deliverable": "A one-line evidence_basis novelty statement requirement applied to future candidate tasks, verified by inspection of the next selected task record.",
+      "downstream_leverage": "MEDIUM",
+      "effort": "LOW",
+      "evidence_basis": "Agent 03 queue/frontier audit: no duplicates observed, but OPEN-task distinctness (R-002/R-003/R-005) rests on assertion in evidence_basis with no requirement to name the nearest resolved neighbor (state/campaign/task_queue.json; state/LEARNING_STATE.md:19-35).",
+      "execution_risk": "LOW",
+      "expected_information_gain": "MEDIUM",
+      "falsification_power": "MEDIUM",
+      "objective": "Require each future candidate task to state its nearest resolved neighbor cell and the dimension that distinguishes it, so duplicate avoidance is auditable from the queue record alone.",
+      "out_of_scope": "Do not add a metadata schema, scoring system, or controller code change; text requirement only.",
+      "primary_question": "Does an explicit nearest-neighbor novelty statement in evidence_basis make duplicate avoidance mechanically auditable without new infrastructure?",
+      "role": "LEARNING_PROCESS",
+      "scope": "Apply to the next selected task record only; inspect whether the statement correctly cites a real resolved cell.",
+      "status": "OPEN",
+      "stop_condition": "Stop after the next selected task record is inspected for a correct nearest-neighbor novelty statement.",
+      "success_criterion": "The selected task record names its nearest resolved neighbor and distinguishing dimension, verified against state/LEARNING_STATE.md.",
+      "task_id": "P-007",
+      "tests_preceding_process": false,
+      "verifiability": "HIGH",
+      "verification_requirement": "Independent controller validation of the citing record plus inspection of cited frontier cells."
+    }
+  ],
+  "complexity_added": "NONE: audit-only session; one JSON record and one worker-progress milestone. No code, state-model, or infrastructure changes.",
+  "failure_class": "NONE",
+  "task_selection_observation": "IMPROVED",
+  "campaign_slot": 3,
+  "global_agent_number": 3
+}

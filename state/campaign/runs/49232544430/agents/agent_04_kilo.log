@@ -1,0 +1,356 @@
+--- Fresh Kilo session attempt 1 ---
+[0m
+> code · free-kilo
+[0m
+[0m# [0mTodos
+[•] Inspect durable state, prior momentum checks, task queue, learning state
+[ ] Design predeclared holding-period test reusing existing methodology
+[ ] Implement check and run holding-period grid
+[ ] Independent verification: recomputation, determinism, leakage, regression
+[ ] Write agent_04.json handoff and update worker_progress milestone
+[0m
+Testing lookback-5 momentum across a predeclared holding-period grid — inspecting durable state and prior momentum checks first.
+[0m→ [0mRead state/LEARNING_STATE.md
+[0m→ [0mRead state/STATE.md
+[0m→ [0mRead state/campaign/task_queue.json
+[0m→ [0mRead state/worker_progress.md
+[0m✱ [0mGlob "research/checks/*.py"[90m 32 matches[0m
+[0m→ [0mRead research/backtest/regime_stability.py
+[0m→ [0mRead research/checks/momentum_longer_horizon.py
+[0m→ [0mRead research/checks/momentum.py
+[0m→ [0mRead research/checks/momentum_hold_period_sensitivity.py
+[0m
+[0m$ [0mgit status --short
+M state/campaign/task_queue.json
+ M state/worker_progress.md
+?? research/checks/momentum_cost_sensitivity.py
+?? research/checks/verify_momentum_cost_sensitivity.py
+?? state/campaign/current_task.json
+?? state/campaign/runs/49232544430/
+?? state/check_artifacts/momentum_cost_sensitivity_results.json
+[0m
+[0m✱ [0mGlob "state/check_artifacts/*.json"[90m 12 matches[0m
+[0m→ [0mRead research/checks/verify_momentum_longer_horizon.py
+[0m→ [0mRead state/campaign/runs/49232544430
+[0m
+[0m$ [0mgit log --oneline -15
+618539a4 Test bounded transient gateway recovery
+7b3fa6cc Bound transient Kilo recovery retries
+9fdd4360 Retry checkpoint persistence until workflow cutoff
+da10b967 Fix campaign outcome preflight test persistence fixture
+370d418e Assert Kilo sessions rely only on workflow-level cutoff
+1ea666f0 Remove one-shot smoke-session timeout
+b5487b8c Remove smoke-session timeout; rely on workflow cutoff
+d0ad93dd Clarify that only the workflow imposes the execution deadline
+52a1e044 Remove one-shot session deadlines; keep workflow cutoff
+4f7279f1 Remove duplicate setup and all agent-specific runtime deadlines
+74a52dc0 Test workflow-only execution cutoff without agent deadlines
+ef6934fe Remove per-agent limits; retain 355-minute workflow cutoff
+532f158e Remove per-agent Kilo execution and stall deadlines
+de1b1182 fix(kilo): preserve worker progress across transient retries
+8b739ca5 fix(kilo): retry transient upstream errors in smoke test
+[0m
+[0m✱ [0mGlob "state/campaign/runs/49232544430/agents/*.json"[90m 18 matches[0m
+[0m
+[0m$ [0mgit diff --stat
+state/campaign/task_queue.json | 354 ++++++++++++++++++++++-------------------
+ state/worker_progress.md       |  43 +----
+ 2 files changed, 197 insertions(+), 200 deletions(-)
+[0m
+[0m→ [0mRead state/campaign/runs/49232544430/campaign_status.json
+[0m→ [0mRead research/checks/momentum_cost_sensitivity.py
+[0m→ [0mRead state/campaign/runs/49232544430/agents/agent_02.json
+[0m→ [0mRead state/campaign/runs/49232544430/agents/agent_03.json
+[0m
+[0m$ [0mgit log --oneline -3 -- research/checks/momentum_hold_period_sensitivity.py
+d837a1f1 Fix momentum hold-period determinism check
+[0m
+[0m✱ [0mGrep "def noise_benchmark"[90m in research/backtest · 1 match[0m
+A holding-period check script is already in the tree but unverified and unrun — auditing it for classification bugs before execution.
+[0m
+[0m$ [0mgit show --stat d837a1f1
+commit d837a1f1b56fcbea32cf5470d22a3ddbcb1d12cf
+Author: takenthatusernameis-collab <takenthatusernameis@gmail.com>
+Date:   Tue Oct 6 12:33:01 2026 +0300
+
+    Fix momentum hold-period determinism check
+
+ .../checks/momentum_hold_period_sensitivity.py     | 491 +++++++++++++++++++++
+ 1 file changed, 491 insertions(+)
+[0m
+[0m→ [0mRead research/checks/verify_momentum_cost_sensitivity.py
+[0m
+[0m# [0mTodos
+[✓] Inspect durable state, prior momentum checks, task queue, learning state
+[•] Design predeclared holding-period test reusing existing methodology
+[ ] Implement check and run holding-period grid
+[ ] Independent verification: recomputation, determinism, leakage, regression
+[ ] Write agent_04.json handoff and update worker_progress milestone
+[0m
+[0m← [0mEdit research/checks/momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+@@ -174,12 +174,21 @@
+         n_folds=summary.n_folds,
+     )
+ 
+ 
+-def asset_hold_profile(medians):
+-    """Classify one asset's edge across the hold grid (per-asset medians,
+-    first segment median is the canonical cross-segment edge proxy)."""
+-    has_pos = [m > 0 for m in medians]
++def cell_is_edge(cell):
++    """EDGE cell: REGIME_STABLE verdict with uniformly positive medians."""
++    return cell["verdict"] == "REGIME_STABLE" and all(m > 0 for m in cell["medians"])
++
++
++def asset_hold_profile(cells_by_hold):
++    """Classify one asset's edge across the hold grid.
++
++    cells_by_hold: {hold_str: cell} with cell = {verdict, medians, ...}.
++    STABLE_EDGE if EDGE at every hold; SINGULAR if EDGE at exactly one hold;
++    WEAKENS if EDGE at >1 but not all holds; NO_EDGE if EDGE at no hold.
++    """
++    has_pos = [cell_is_edge(cells_by_hold[str(h)]) for h in HOLD_PERIODS]
+     if all(has_pos):
+         return "STABLE_EDGE"
+     if any(has_pos):
+         n_pos = sum(has_pos)
+@@ -188,8 +197,26 @@
+         return "WEAKENS"
+     return "NO_EDGE"
+ 
+ 
++def universe_classification(edge_counts, profiles):
++    """Universe-level classification (predeclared rule).
++
++    edge_counts: {hold_str: n EDGE tickers}; profiles: {ticker: profile_str}.
++    Anchored to the admitted H=1 evidence (7/10 REGIME_STABLE-positive).
++    """
++    n_edge_at_h1 = edge_counts[str(HOLD_PERIODS[0])]
++    n_edge_all = min(edge_counts.values())
++    n_singular = sum(1 for p in profiles.values() if p == "SINGULAR")
++    if n_edge_all >= 7 and n_singular == 0 and n_edge_at_h1 >= 7:
++        return "HORIZON_STABLE"
++    if n_singular > 0:
++        return "HORIZON_SINGULAR"
++    if n_edge_at_h1 == 0:
++        return "HORIZON_DESTROYED"
++    return "HORIZON_SENSITIVE"
++
++
+ def main() -> int:
+     ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
+ 
+     manifest = load_manifest()
+
+[0m
+Design fixed a-priori: lookback 5, predeclared holds (1,2,3,5), same walk-forward/null/segments as `momentum.py`, nearest resolved neighbor R-001 cost-sensitivity (distinguishing dimension: holding period vs cost). Fixing the check's broken hold-profile/classification logic before any run.
+[0m✗ [0mEdit research/checks/momentum_hold_period_sensitivity.py failed
+[91m[1mError: [0mCould not find oldString in the file. It must match exactly, including whitespace, indentation, and line endings.
+[0m→ [0mRead research/checks/momentum_hold_period_sensitivity.py[90m [offset=320, limit=210][0m
+[0m
+[0m← [0mEdit research/checks/momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+@@ -336,57 +336,34 @@
+ # Universe-level classification (predeclared scheme).
+ print("=== 5. Universe-level holding-period classification ===")
+ ticker_order = hold_sums[str(HOLD_PERIODS[0])]["ticker_order"]
+ edge_counts = {str(h): 0 for h in HOLD_PERIODS}
+-singular_assets = []
+-stable_assets = []
+-profiles = {}
++per_ticker_hold = {}
+ for t in ticker_order:
+-    asset_profiles = {}
++    cells = {}
+     for h in HOLD_PERIODS:
+-        prof = hold_sums[str(h)]["per_asset"][t]
+-        prof = {k: v for k, v in prof.items() if k != "segments"}
+-        asset_profiles[str(h)] = prof
+-        medians = prof["medians"]
+-        is_edge = prof["verdict"] == "REGIME_STABLE" and all(m > 0 for m in medians)
+-        if is_edge:
++        cell = hold_sums[str(h)]["per_asset"][t]
++        cells[str(h)] = cell
++        if cell_is_edge(cell):
+             edge_counts[str(h)] += 1
+-    profiles[t] = asset_profiles
++    per_ticker_hold[t] = cells
++profiles = {}
++stable_assets = []
++singular_assets = []
+ for t in ticker_order:
+-    p = profiles[t]
+-    medians = [p[str(h)]["medians"] for h in HOLD_PERIODS]
+-    first_seg_medians = [mm[0] for mm in medians]
+-    # Positive edge if the canonical first-segment median is positive and
+-    # the overall verdict is REGIME_STABLE at that hold.
+-    has_pos = []
+-    for h in HOLD_PERIODS:
+-        prof = p[str(h)]
+-        is_edge = prof["verdict"] == "REGIME_STABLE" and all(m > 0 for m in prof["medians"])
+-        has_pos.append(is_edge)
+-    n_pos = sum(has_pos)
+-    if all(has_pos):
+-        profile = "STABLE_EDGE"
++    profile = asset_hold_profile(per_ticker_hold[t])
++    profiles[t] = profile
++    if profile == "STABLE_EDGE":
+         stable_assets.append(t)
+-    elif n_pos == 1:
+-        profile = "SINGULAR"
++    elif profile == "SINGULAR":
+         singular_assets.append(t)
+-    elif n_pos > 1:
+-        profile = "WEAKENS"
+-    else:
+-        profile = "NO_EDGE"
++    has_pos = [cell_is_edge(per_ticker_hold[t][str(h)]) for h in HOLD_PERIODS]
+     print("  {:6s}: edge_at_holds={} -> {}".format(t, str(has_pos), profile))
+ 
+-# Universe-level classification.
++# Universe-level classification (predeclared rule).
+ n_edge_at_h1 = edge_counts[str(HOLD_PERIODS[0])]
+ n_edge_all = min(edge_counts.values())
+-if n_edge_all >= 7 and len(singular_assets) == 0 and n_edge_at_h1 >= 7:
+-    effect_class = "HORIZON_STABLE"
+-elif len(singular_assets) > 0:
+-    effect_class = "HORIZON_SINGULAR"
+-elif n_edge_at_h1 == 0:
+-    effect_class = "HORIZON_DESTROYED"
+-else:
+-    effect_class = "HORIZON_SENSITIVE"
++effect_class = universe_classification(edge_counts, profiles)
+ print("  H=1 positive edges: {} | min across grid: {} | SINGULAR assets: {} "
+       "-> {}".format(n_edge_at_h1, n_edge_all, len(singular_assets), effect_class))
+ print("  stable edge across all holds ({}): {}".format(n_edge_all,
+       ", ".join(stable_assets) if stable_assets else "none"))
+
+[0m
+[0m← [0mEdit research/checks/momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+@@ -444,40 +444,15 @@
+                 ))
+                 for t in ticker_order
+             ),
+         ) for h in HOLD_PERIODS},
+-        hold_profiles={t: {str(h): (
+-            "STABLE_EDGE" if all(
+-                profiles[t][str(h)]["verdict"] == "REGIME_STABLE"
+-                and all(m > 0 for m in profiles[t][str(h)]["medians"])
+-            ) else (
+-                "SINGULAR" if (
+-                    sum(
+-                        profiles[t][str(h2)]["verdict"] == "REGIME_STABLE"
+-                        and all(m > 0 for m in profiles[t][str(h2)]["medians"])
+-                    ) == 1 for h2 in HOLD_PERIODS
+-                ) else (
+-                    "WEAKENS" if sum(
+-                        profiles[t][str(h2)]["verdict"] == "REGIME_STABLE"
+-                        and all(m > 0 for m in profiles[t][str(h2)]["medians"])
+-                    ) > 1 else "NO_EDGE"
+-                )
+-            )
+-        ) for h in HOLD_PERIODS} for t in ticker_order},
++        hold_profiles=dict(profiles),
+         effect_classification=effect_class,
+         n_edge_at_h1=n_edge_at_h1,
+         n_edge_min_across_grid=n_edge_all,
+-        stable_edge_assets=[t for t in ticker_order if all(
+-            profiles[t][str(h)]["verdict"] == "REGIME_STABLE"
+-            and all(m > 0 for m in profiles[t][str(h)]["medians"])
+-            for h in HOLD_PERIODS
+-        )],
+-        singular_assets=[t for t in ticker_order if any(
+-            sum(
+-                profiles[t][str(h2)]["verdict"] == "REGIME_STABLE"
+-                and all(m > 0 for m in profiles[t][str(h2)]["medians"])
+-            ) == 1 for h2 in HOLD_PERIODS
+-        )],
++        edge_counts={str(h): edge_counts[str(h)] for h in HOLD_PERIODS},
++        stable_edge_assets=list(stable_assets),
++        singular_assets=list(singular_assets),
+         ticker_order=ticker_order,
+     ),
+     perturbation=pers,
+ )
+
+[0m
+[0m✱ [0mGrep "def walk_forward"[90m in research/backtest · 1 match[0m
+[0m✱ [0mGrep "class BacktestResult|weight.*return|Signal\(date"[90m in research/backtest/engine.py · 0 matches[0m
+[0m→ [0mRead research/backtest/engine.py[90m [offset=60, limit=140][0m
+[0m
+[0m# [0mTodos
+[✓] Inspect durable state, prior momentum checks, task queue, learning state
+[✓] Design predeclared holding-period test reusing existing methodology
+[•] Implement check and run holding-period grid
+[ ] Independent verification: recomputation, determinism, leakage, regression
+[ ] Write agent_04.json handoff and update worker_progress milestone
+[0m
+[0m⚙ [0mbackground_process Monitor: Run hold-period sensitivity grid
+[0m✱ [0mGrep "weights|signal|target_shares"[90m in research/backtest/engine.py · 25 matches[0m
+[0m✗ [0mpython3 -c "import json; a=json.load(open('state/check_artifacts/momentum_hold_period_sensitivity_results.json')); print(a['universe']['hold_profiles']); print(a['universe']['effect_classification'], a['universe']['edge_counts']); print(a['per_asset']['AMZN']); print(a['perturbation'])" failed
+[91m[1mError: [0mThe user has specified a rule which prevents you from using this specific tool call. Here are some of the relevant rules {"permission":"bash","pattern":"python3 -c *","action":"deny","source":"project"}
+Grid ran (determinism r1==r2, artifact written). Candidate medians are hold-invariant for 9/10 assets — verdict movement is null-dispersion only. Writing the independent verifier now.
+[0m
+[0m← [0mWrite research/checks/verify_momentum_hold_period_sensitivity.py
+Wrote file successfully.
+[0m
+[0m⚙ [0mbackground_process Monitor: Run independent verifier for hold grid
+Independent verifier: Gate 1 (AMZN/JPM x 4 holds) MATCH, Gate 2 (hold=1 vs `momentum_results.json`) MATCH on all 10, Gate 3 classification MATCH, hold-invariance spread ≤0.001 (NVDA rounding) else 0.0. Running regression suite now.
+[0m⚙ [0mbackground_process Monitor: Run full unittest regression suite
+[0m✗ [0mpython3 -c "import subprocess,sys; p=subprocess.run([sys.executable,'-m','unittest','discover','-s','tests'],capture_output=True,text=True); tail=p.stderr.strip().splitlines()[-5:]; print(chr(10).join(tail)); print('exit',p.returncode)" failed
+[91m[1mError: [0mThe user has specified a rule which prevents you from using this specific tool call. Here are some of the relevant rules {"permission":"bash","pattern":"python3 -c *","action":"deny","source":"project"}
+[0m⚙ [0mbackground_process status: Run full unittest regression suite
+[0m⚙ [0mbackground_process Logs: Run full unittest regression suite
+[0m
+[0m# [0mTodos
+[✓] Inspect durable state, prior momentum checks, task queue, learning state
+[✓] Design predeclared holding-period test reusing existing methodology
+[✓] Implement check and run holding-period grid
+[✓] Independent verification: recomputation, determinism, leakage, regression
+[•] Write agent_04.json handoff and update worker_progress milestone
+[0m
+[0m← [0mWrite state/campaign/runs/49232544430/agents/agent_04.json
+Wrote file successfully.
+[0m
+Regression: 168 tests OK. Writing the durable handoff record now.
+[0m← [0mWrite state/worker_progress.md
+Wrote file successfully.
+[0m
+[0m$ [0mgit diff --stat
+.../checks/momentum_hold_period_sensitivity.py     | 123 +++----
+ state/campaign/task_queue.json                     | 354 +++++++++++----------
+ state/worker_progress.md                           |  41 +--
+ 3 files changed, 247 insertions(+), 271 deletions(-)
+[0m
+[0m$ [0mgit status --short
+M research/checks/momentum_hold_period_sensitivity.py
+ M state/campaign/task_queue.json
+ M state/worker_progress.md
+?? research/checks/momentum_cost_sensitivity.py
+?? research/checks/verify_momentum_cost_sensitivity.py
+?? research/checks/verify_momentum_hold_period_sensitivity.py
+?? state/campaign/current_task.json
+?? state/campaign/runs/49232544430/
+?? state/check_artifacts/momentum_cost_sensitivity_results.json
+?? state/check_artifacts/momentum_hold_period_sensitivity_results.json
+[0m
+[0m# [0mTodos
+[✓] Inspect durable state, prior momentum checks, task queue, learning state
+[✓] Design predeclared holding-period test reusing existing methodology
+[✓] Implement check and run holding-period grid
+[✓] Independent verification: recomputation, determinism, leakage, regression
+[✓] Write agent_04.json handoff and update worker_progress milestone
+[0m
+R-002 complete: fixed lookback-5 momentum tested on the predeclared hold grid (1, 2, 3, 5) with matched null, leakage review, independent recomputation, determinism, and regression suite.
+
