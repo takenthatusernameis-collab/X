@@ -1,0 +1,80 @@
+{
+  "action": "Patched research/backtest/regime_stability.py mean_reversion_signals (line 881) and momentum_signals (line 911): replaced ret = mean(log(closes[i-lookback+1:i+1])) (mean of log price LEVELS, identically positive above $1) with ret = log(closes[i]) - log(closes[i-lookback]) (trailing log-return sum), keeping the documented +/-1 weights and neutral-before-lookback contract and all docstrings unchanged. Added TestMomentumMeanReversionSignals (7 tests) to tests/test_regime_stability.py: sign flips on a synthetic up/down series for both signals, exact mirror-image relation, known-answer sign(log closes[i]-log closes[i-lb]) for lookbacks 3/5/10/20, tie (ret=0) and short-series behavior, past-only property, known-answer on real AAPL prices (per-bar weight equals trailing-5 log-return sign; frac_long/frac_short strictly inside (0.10, 0.90) vs pre-fix 1.0000/0.0), and regime_stress integration. Reran full suite: 175 tests OK. Inventoried downstream importers (see verified). No unrelated signals (MA crossover, breakout, adaptive) changed; no cells re-admitted. Per the contract scope (framework + exports + tests + full suite only), the six research/checks/verify_*.py local copies of the defective formula and the momentum_cost_sensitivity.py Track B 'framework' block/docstring were NOT modified; they are recorded as candidate follow-ups because scope/out_of_scope boundaries this activation to the framework fix.",
+  "agent_number": 4,
+  "bottleneck": "momentum_signals and mean_reversion_signals are defective in the shipped framework with zero test coverage, so any future cell using them inherits a silent always-long/always-short bias.",
+  "campaign_slot": 4,
+  "candidate_tasks": [
+    {
+      "agent_number": 4,
+      "bottleneck": "Admitted momentum/reversal verdicts were computed with the defective price-level-signed signals and are suspect; future cells must not cite them until re-audited with corrected signals.",
+      "campaign_slot": 4,
+      "deliverable": "Corrected verdicts for each suspect cell (RETAIN/REJECT/UNVERIFIED per cell) from fresh corrected-signal runs, plus fixes or retirement decisions for the six verify_* local defective copies and the momentum_cost_sensitivity Track B block, each with regression tests.",
+      "evidence_basis": "agent_04.json (this record): framework fix landed at regime_stability.py:881,911 with 7 unit tests, suite 175 OK; importer inventory lists verify_momentum.py:96, verify_mean_reversion.py:96, verify_momentum_lookback_sweep.py:95, verify_momentum_longer_horizon.py:98, verify_momentum_cost_sensitivity.py:109, momentum_horizon_gap_analysis.py:96 as local copies of the defective formula; prior suspect verdicts momentum SUPPORTED 37318950814, sweep 37361000967, longer-horizon 37394344201, reversal FALSIFIED 37263008074 per agent_02/agent_03 records.",
+      "global_agent_number": 4,
+      "objective": "Re-audit the momentum and reversal frontier cells with corrected return-signed signals (lookbacks 3/5/10/20/60) under the same gates and costs.",
+      "out_of_scope": "Do not change unrelated signals (MA crossover, breakout, adaptive); do not tune lookbacks/routes after seeing corrected results; do not re-admit any cell without its own verified retest.",
+      "primary_question": "With corrected trailing-log-return-signed signals, do the previously admitted momentum SUPPORTED and reversal FALSIFIED verdicts survive?",
+      "role": "HIGHER_ORDER_OBJECTIVE",
+      "scope": "research/checks/momentum.py, momentum_lookback_sweep.py, momentum_longer_horizon.py, momentum_hold_period_sensitivity.py, momentum_sweep.py, mean_reversion.py, and the six verify_* local copies; same gates/costs as the original cells; predeclared retest rules before any corrected run.",
+      "status": "OPEN",
+      "stop_condition": "Stop after every suspect cell has a corrected verdict from a fresh corrected-signal run (or is explicitly retired as UNVERIFIED), and the six verify_* copies plus cost-sensitivity Track B are fixed with tests or retired with a recorded decision.",
+      "success_criterion": "Each suspect momentum/reversal verdict is reclassified from corrected-signal evidence; no pre-fix verdict is cited afterward.",
+      "task_id": "R-001-FOLLOWUP",
+      "tests_preceding_process": true,
+      "verification_requirement": "Full regression suite plus known-answer unit tests on synthetic alternating series and one real ticker; independent verification of at least one corrected cell end-to-end (fresh walk_forward + matched null recomputation)."
+    },
+    {
+      "agent_number": 4,
+      "bottleneck": "The post-campaign selector comparison was dispatched at slot 3 of 10 before the run completed, so its classification is necessarily interim (UNVERIFIED, n=2) and cannot yet distinguish selector efficiency from the prior frontier-first practice.",
+      "campaign_slot": 4,
+      "deliverable": "Completed comparison table for all 10 agents of run 49455748391 (duplicate work avoided, decisive verdicts, uncertainty reduced, scope/stop failures per task) plus a final RETAIN/REJECT/UNVERIFIED selector classification.",
+      "evidence_basis": "agent_03.json decision=UNVERIFIED with n=2 (P-001 UNVERIFIED, R-001 VERIFIED_NEGATIVE_RESULT, 0 duplicates, 0 scope failures); campaign_status.json phase AGENT_03_SELECTED with agent_count=10; LEARNING_STATE.md:7-12,49-59 baseline.",
+      "global_agent_number": 4,
+      "objective": "Classify the controller focused-task selector from the full completed run 49455748391 outcome sample rather than the interim n=2 sample.",
+      "out_of_scope": "Do not add a numerical reward score, redesign the controller, rerun historical frontier experiments, or classify before agent 10 completes.",
+      "primary_question": "Over all 10 completed agents of run 49455748391, do focused tasks show fewer equivalent retests and more decisive uncertainty reduction than the prior opportunistic queue baseline?",
+      "role": "LEARNING_PROCESS",
+      "scope": "Use only run 49455748391 agent records/validation outputs plus LEARNING_STATE and STATE history; produce one bounded selector classification.",
+      "status": "OPEN",
+      "stop_condition": "Stop after every one of the 10 completed agents has been classified against the duplicate-work, decisive-verdict, and uncertainty-reduction criteria and the selector classification is recorded.",
+      "success_criterion": "The selector is classified RETAIN, REJECT, or UNVERIFIED from the full completed-run outcome sample.",
+      "task_id": "POSTCAMPAIGN-SELECTOR-AUDIT",
+      "tests_preceding_process": false,
+      "verification_requirement": "Controller-side inspection of all 10 completed run agent records and validation outputs; no reliance on agent confidence."
+    }
+  ],
+  "changed": [
+    "research/backtest/regime_stability.py",
+    "tests/test_regime_stability.py"
+  ],
+  "complexity_added": "MINIMAL - one-line signed-quantity correction in each of two framework functions plus one 7-test class in an existing test file; no new modules, signals, or infrastructure.",
+  "decision": "USEFUL_CHANGE",
+  "failure_class": "NONE",
+  "global_agent_number": 4,
+  "next": "Run R-001-FOLLOWUP (candidate below): re-audit the momentum (37318950814), lookback-sweep (37361000967), longer-horizon (37394344201) and reversal (37263008074) cells with the corrected framework signals at lookbacks 3/5/10/20/60 under the same gates and costs, and only then re-admit or retire those verdicts.",
+  "objective": "Repair the framework signal definitions so future research cells test the documented rules, after the re-audit establishes which verdicts change.",
+  "observed_effect": "The two framework signals now implement their documented rules by construction and by test: on synthetic up/down series they flip sign exactly where the trailing log return flips, and on real AAPL prices every active weight equals the trailing-5-day log-return sign with frac_long strictly inside (0.10, 0.90) instead of the pre-fix 1.0000. The full regression suite (175 tests) passes with no verdict changes outside the previously untested momentum/reversal pair, so the fix is behaviorally contained. The same defective formula persists in six research/checks/verify_* scripts and in the cost-sensitivity Track B continuity block; those are recorded as candidates rather than silently fixed, per the contract scope.",
+  "process_decision": "RETAIN",
+  "question": "Does fixing the signed quantity to trailing log-return sums, with tests, change any existing suite verdicts beyond the momentum/reversal cells?",
+  "research_result": "UNVERIFIED",
+  "role": "HIGHER_ORDER_OBJECTIVE",
+  "task_id": "R-001-FIX",
+  "task_selection_observation": "IMPROVED",
+  "uncertainty_reduced": "Reduced: yes, for the framework signals themselves \u2014 the documented rule is now implemented and locked by 7 unit tests (synthetic sign flips, known-answer log-return-sum on multiple lookbacks, tie/short/past-only contracts, real-AAPL known answer), and the full 175-test suite is green, establishing that no other suite verdict depends on the defective behavior. Not reduced: which admitted momentum/reversal frontier verdicts survive the correction, and the status of the six verify_* local copies and the cost-sensitivity Track B block \u2014 both are out of this activation's scope and carried as candidates.",
+  "uncertainty_targeted": "Whether fixing the signed quantity to trailing log-return sums, with tests, changes any existing suite verdicts beyond the momentum/reversal cells.",
+  "unverified": [
+    "Whether any admitted frontier verdict changes under the corrected signals: momentum SUPPORTED (37318950814), lookback sweep (37361000967), longer-horizon momentum TESTED (37394344201), and reversal FALSIFIED (37263008074) were all computed with the defective signals and are now suspect, but re-running them with corrected signals is out of scope for this activation (out_of_scope: no re-admission without its own verified retest). The R-001-FOLLOWUP candidate task carries that re-audit with lookbacks 3/5/10/20/60.",
+    "Whether the six verify_*.py / horizon-gap scripts' local defective copies should be corrected to the documented rule or retired as historical artifacts: not decided here (contract scope limited to framework + tests + suite); their past verdicts remain suspect until a scoped follow-up fixes them with its own tests.",
+    "Whether momentum_cost_sensitivity.py Track B numbers (computed against the pre-fix framework signal, 0x column matched to the prior sweep artifact) still reproduce after this fix: Track B will now equal Track A by construction, so the artifact's Track-B/continuity interpretation is stale; a scoped follow-up must update its docstring and re-verify or retire the track. Not executed here.",
+    "Live-market or production implications: none assessed; research/simulation only."
+  ],
+  "verified": [
+    "Defect confirmed in framework source before patch: regime_stability.py:881 and :911 computed ret = float(np.mean(np.log(closes[i-lookback+1:i+1]))) (mean of log price levels); for prices > $1 always positive, so momentum was always-long and reversal always-short regardless of returns.",
+    "Fix implemented at regime_stability.py:881 (mean_reversion_signals) and :911 (momentum_signals): ret = float(np.log(float(closes[i])) - np.log(float(closes[i-lookback]))) \u2014 the trailing lookback-day log-return sum, mathematically equal to the documented rule the R-001 Track-A helper implemented locally (momentum_cost_sensitivity.py:118-132).",
+    "New unit tests pass: python3 -m unittest tests.test_regime_stability.TestMomentumMeanReversionSignals -v -> 7 tests OK in 0.478s, including sign flips on a synthetic up/down series (bar 5 long after rise, bar 7 short after fall; reversal exact mirror), known-answer on lookbacks 3/5/10/20, tie/short-series contract, past-only property, and real-AAPL known answer.",
+    "Full regression suite green after the fix: python3 -m unittest discover -s tests -> Ran 175 tests in 17.580s, OK (zero failures). This answers the primary question: no existing suite verdicts changed beyond the momentum/reversal signals, which previously had zero test coverage (grep of tests/ for momentum_signals was empty pre-fix); every other signal class (MA crossover, breakout, adaptive) is untouched.",
+    "Real-price behavior: AAPL active-bar frac_long and frac_short are now strictly within (0.10, 0.90) (test asserts), vs the pre-fix measured frac_long=1.0000 / frac_short=0.0 on AAPL and JNJ (agent_02 R-001, state/check_smoke/diag_signal_defect.py:19-20).",
+    "Downstream importers inventoried (grep research/ for momentum_signals|mean_reversion_signals, 55 matches): framework definitions regime_stability.py:857,886 and exports __init__.py:68-69,152-153 (unchanged, still correct); framework-signal consumers research/checks/momentum.py, momentum_lookback_sweep.py, momentum_longer_horizon.py, momentum_sweep.py, momentum_hold_period_sensitivity.py, mean_reversion.py, momentum_cost_sensitivity.py (Track B), diag_mom_vs_rev.py, diag_fold_detail.py, state/check_smoke/smoke_momentum.py; local re-implementations of the SAME defective formula (not framework importers) in verify_momentum.py:96, verify_mean_reversion.py:96, verify_momentum_lookback_sweep.py:95, verify_momentum_longer_horizon.py:98, verify_momentum_cost_sensitivity.py:109, momentum_horizon_gap_analysis.py:96 and state/check_smoke/diag_signal_defect.py:19 (the last intentionally documents the pre-fix defect).",
+    "Contract stop condition evaluated: fix and tests landed, full suite passes, importer inventory recorded. Unrelated signals untouched; no cell re-admitted."
+  ]
+}

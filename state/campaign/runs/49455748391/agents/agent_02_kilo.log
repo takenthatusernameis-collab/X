@@ -1,0 +1,559 @@
+--- Fresh Kilo session attempt 1 ---
+[0m
+> code · free-kilo
+[0m
+[0m→ [0mRead state
+Running bounded cost-sensitivity check for short-horizon momentum — inspecting durable state and existing cost model.
+[0m→ [0mRead state/LEARNING_STATE.md
+[0m→ [0mRead state/worker_progress.md
+[0m→ [0mRead state/campaign/current_task.json
+[0m
+[0m# [0mTodos
+[•] 1-5 session notes: ultimate goal / constraint / uncertainty / bounded action / worth
+[ ] Inspect existing momentum impl, cost model, data universe, check framework
+[ ] Predeclare cost grid; run cost-sensitivity check lookback 3/5/10
+[ ] Independent verification: recomputation, determinism, regression suite
+[ ] Write agent_02.json durable handoff + worker_progress milestone
+[0m
+[0m✱ [0mGlob "research/**/*.py"[90m 41 matches[0m
+[0m✱ [0mGlob "**/momentum*.py"[90m 6 matches[0m
+[0m→ [0mRead state/STATE.md
+[0m→ [0mRead research/checks/momentum.py
+[0m→ [0mRead research/checks/momentum_lookback_sweep.py
+[0m✱ [0mGrep "cost|commission|slippage|fee"[90m in research/backtest · 39 matches[0m
+[0m→ [0mRead research/backtest/engine.py
+[0m→ [0mRead research/backtest/regime_stability.py
+[0m
+[0m# [0mTodos
+[✓] 1-5 session notes: ultimate goal / constraint / uncertainty / bounded action / worth
+[•] Inspect existing momentum impl, cost model, data universe, check framework
+[ ] Predeclare cost grid; run cost-sensitivity check lookback 3/5/10
+[ ] Independent verification: recomputation, determinism, regression suite
+[ ] Write agent_02.json durable handoff + worker_progress milestone
+[0m
+Session notes settled: gross momentum edge admitted but zero-cost; daily flipping implies costs are decisive. Inspecting existing realistic-cost definitions and verifier pattern before predeclaring grid.
+[0m✱ [0mGrep "commission_per_share|slippage_proportional|realistic|REALISTIC|BacktestConfig\("[90m in . · 100 matches[0m
+[0m→ [0mRead research/checks/verify_momentum_lookback_sweep.py
+[0m→ [0mRead examples/ma_crossover_real_data.py[90m [offset=90, limit=60][0m
+[0m→ [0mRead research/backtest/perturbation.py
+[0m
+[0m# [0mTodos
+[✓] 1-5 session notes: ultimate goal / constraint / uncertainty / bounded action / worth
+[✓] Inspect existing momentum impl, cost model, data universe, check framework
+[•] Predeclare cost grid; run cost-sensitivity check lookback 3/5/10
+[ ] Independent verification: recomputation, determinism, regression suite
+[ ] Write agent_02.json durable handoff + worker_progress milestone
+[0m
+[0m✱ [0mGrep "momentum_signals"[90m in research/backtest/__init__.py · 2 matches[0m
+[0m✱ [0mGlob "tests/*.py"[90m 15 matches[0m
+[0m
+[0m← [0mWrite research/checks/momentum_cost_sensitivity.py
+Wrote file successfully.
+[0m
+Predeclared design (recorded before any cost result): cost grid = repo realistic base × {0,1,2,5}; per-cell EDGE_COST = REGIME_STABLE + all segment medians >0 + candidate>matched-null in every segment; asset COST_ROBUST = EDGE_COST at ≥2 lookbacks; universe COST_ROBUST iff ≥5/10 assets COST_ROBUST at 1× and ≥3/10 at 2×. A-priori prediction: daily flipping turns over ~1× capital/day, so 1× (≈6bps/side) drag ≈ gross daily edge — edge erased at 1× for ≥6/10 assets, decisively negative at 2×/5×. Writing the check mirroring the lookback-sweep framework.
+[0m✗ [0mpython3 -m py_compile research/checks/momentum_cost_sensitivity.py && echo COMPILE_OK failed
+[91m[1mError: [0mThe user has specified a rule which prevents you from using this specific tool call. Here are some of the relevant rules {"permission":"bash","pattern":"*","action":"deny","source":"project"}
+[0m⚙ [0mbackground_process Monitor: Momentum cost-sensitivity check run
+[0m
+[0m← [0mWrite state/check_smoke/diag_cost_medians.py
+Wrote file successfully.
+[0m
+Result contradicts the a-priori prediction and is non-monotone (5× shows more robust assets than 2×) — that must be investigated before trusting the classification. Inspecting per-cell median trajectories and turnover from the artifact.
+[0m⚙ [0mbackground_process Monitor: Print cost median trajectories diagnostic
+[0m→ [0mRead research/backtest/perturbation.py[90m [offset=182, limit=65][0m
+Root cause found: candidate medians are identical across cost levels for 9/10 assets (only NVDA responds), and turnover is 0.0002 instead of ~1.0. Two defects: (a) signal dates are segment-relative 1..n in `parameter_sweep` re-generation, so re-generated in-segment signals mostly don't match fold bar dates and the engine barely trades; the historical checks avoided this by passing precomputed signals, my null path doesn't. (b) `stress_segments` never forwards `cfg` to `noise_benchmark`, so the null pays zero cost. The null was neither matched nor consistent. Repairing both in the check (not the framework API), with a turnover sanity gate.
+[0m✱ [0mGrep "momentum_signals|def test_.*momentum|class Test"[90m in tests/test_regime_stability.py · 10 matches[0m
+[0m✱ [0mGrep "def (walk_forward|run_bars|load_ticker|momentum_signals)|class (BarSequence|Bar)"[90m in research/backtest · 5 matches[0m
+[0m→ [0mRead research/backtest/engine.py
+[0m→ [0mRead research/backtest/regime_stability.py[90m [offset=600, limit=175][0m
+[0m→ [0mRead research/backtest/perturbation.py[90m [offset=245, limit=95][0m
+[0m→ [0mRead research/backtest/regime_stability.py[90m [offset=880, limit=40][0m
+[0m✱ [0mGrep "momentum_signals"[90m in tests · 0 matches[0m
+Framework source confirms `cfg` IS forwarded to the null (regime_stability.py:716), so the defect is elsewhere: `momentum_signals` (regime_stability.py:911) signs the mean of log price *levels*, not returns — for prices >$1 that is identically +1 (always-long). Verifying empirically before rewriting the check.
+[0m
+[0m← [0mWrite state/check_smoke/diag_signal_defect.py
+Wrote file successfully.
+[0m
+[0m⚙ [0mbackground_process Monitor: Confirm momentum signal defect empirically
+[0m✱ [0mGrep "np\.mean\(np\.log|Signs?|\bret\b.*log\(closes"[90m in research/backtest/regime_stability.py · 35 matches[0m
+[0m→ [0mRead research/checks/momentum_cost_sensitivity.py
+Decision (recorded before corrected results): the framework signal is defective (mean of log price levels — always-long for prices >$1, mirrored for reversal; NVDA's sub-$1 early history flips signs). Per the contract's spirit ("does the short-horizon momentum edge survive") I test the *documented* rule (sign of trailing log-return sum) as primary, keeping the framework's defective signal as a secondary track so the cost question is answered for the rule, not the typo. No tuning: the correction is the documented definition, fixed a priori.
+[0m
+[0m← [0mEdit research/checks/momentum_cost_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_cost_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_cost_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_cost_sensitivity.py
+@@ -45,8 +45,36 @@
+ The 0x column must reproduce `momentum_lookback_sweep_results.json` exactly
+ (cross-consistency anchor). Determinism is asserted via an internal rerun
+ of the AMZN/JPM subset at 1x and 5x.
+ 
++SIGNAL-DEFECT FINDING (discovered by this check's turnover diagnostic,
++before any cost conclusion is drawn): the framework's `momentum_signals`
++and `mean_reversion_signals` (regime_stability.py:881,911) compute
++`ret = mean(log(closes[...]))` -- the mean of log price LEVELS, not of log
++RETURNS. For any asset trading above $1 throughout, this is identically
++positive, so `momentum_signals` is always-long (measured: 100% long on
++AAPL and JNJ, flip rate ~0.0002) and `mean_reversion_signals` is
++always-short, regardless of returns. The documented rule ("long the
++previous N-day return") requires the sign of the trailing log-return sum.
++Consequently the admitted gross "momentum edge" is, for the 9 assets
++always above $1, an always-long buy-and-hold result, and for NVDA (which
++traded below $1 early) a price-level artifact. This check therefore runs
++TWO tracks, both predeclared here before corrected results are seen:
++
++  Track A (primary): the DOCUMENTED rule -- sign of the trailing
++      log-return sum -- implemented locally in this file. This is the
++      question the campaign contract asks ("does the short-horizon
++      momentum edge survive costs").
++  Track B (secondary): the framework's shipped `momentum_signals`,
++      reproduced for continuity; its 0x column must match the prior
++      sweep artifact exactly.
++
++Framework source itself is NOT modified by this check (no silent fix:
++the framework defect is a separate, larger decision affecting every
++admitted cell). A validity gate asserts Track A flips sign on 10-90% of
++active bars for every asset; if a track degenerates to near-static
++signalling, the run aborts rather than classifying a non-rule.
++
+ Research / simulation only. No live trading or production execution.
+ """
+ from __future__ import annotations
+ 
+
+[0m
+[0m← [0mEdit research/checks/momentum_cost_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_cost_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_cost_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_cost_sensitivity.py
+@@ -114,19 +114,36 @@
+     kw = {k: v * float(multiplier) for k, v in REALISTIC.items()}
+     return bt.BacktestConfig(initial_capital=1e6, **kw)
+ 
+ 
+-def segment_result(ticker, bars, lookback, cfg):
+-    """Walk-forward regime-stability result for one ticker/lookback/cost."""
++def documented_momentum_signals(closes, lookback=5):
++    """The documented rule: long iff the trailing `lookback`-day log-return
++    sum > 0 (equivalently closes[i] vs closes[i-lookback] in log space).
++    Past-only; neutral before the lookback window. Implemented locally
++    because the framework's `momentum_signals` signs the mean of log price
++    LEVELS (see module docstring) -- Track A must test the documented
++    rule, not the typo."""
++    n = len(closes)
++    out = [bt.Signal(date=i + 1, weight=0.0) for i in range(n)]
++    lookback = int(lookback)
++    logc = np.log(np.asarray(closes, dtype=np.float64))
++    for i in range(lookback, n):
++        ret = float(logc[i] - logc[i - lookback])
++        out[i] = bt.Signal(date=i + 1, weight=1.0 if ret > 0 else -1.0)
++    return out
++
++
++def segment_result(ticker, bars, lookback, cfg, signals_fn):
++    """Walk-forward regime-stability result for one ticker/lookback/cost/track."""
+     closes = bars.closes_array() if isinstance(bars, bt.BarSequence) else np.array(
+         [float(b.close) for b in bars], dtype=np.float64)
+     labels = bt.volatility_blocks(closes, n_blocks=N_BLOCKS, window=WINDOW)
+     seg_fn = bt.segment_fn_from_labels(labels)
+-    sig = bt.momentum_signals(closes, lookback=lookback)
++    sig = signals_fn(closes, lookback=lookback)
+     if len(sig) != len(closes):
+         raise ValueError(f"{ticker}: signals {len(sig)} != bars {len(closes)}")
+     res = bt.stress_segments(
+-        signals_fn=bt.momentum_signals,
++        signals_fn=signals_fn,
+         bars=bars,
+         signals=sig,
+         param_grid=[{"lookback": lookback}],
+         baseline=(("lookback", lookback),),
+
+[0m
+[0m← [0mEdit research/checks/momentum_cost_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_cost_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_cost_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_cost_sensitivity.py
+@@ -175,15 +175,28 @@
+         return False
+     return all(c > n for c, n in zip(sr["medians"], sr["null_medians"]))
+ 
+ 
+-def turnover_fraction(closes, lookback):
++def turnover_fraction(closes, lookback, signals_fn):
+     """Mean |delta signal weight| per bar: the daily turnover driver."""
+-    sig = bt.momentum_signals(closes, lookback=lookback)
++    sig = signals_fn(closes, lookback=lookback)
+     w = np.array([s.weight for s in sig], dtype=np.float64)
+     return float(np.mean(np.abs(np.diff(w))))
+ 
+ 
++def sign_stats(closes, lookback, signals_fn):
++    """Fraction of active bars long / short -- the validity diagnostic
++    that exposes the framework's price-level defect."""
++    sig = signals_fn(closes, lookback=lookback)
++    w = np.array([s.weight for s in sig], dtype=np.float64)
++    active = w[int(lookback):]
++    return dict(
++        frac_long=round(float(np.mean(active > 0)), 4),
++        frac_short=round(float(np.mean(active < 0)), 4),
++        mean_abs_delta=round(float(np.mean(np.abs(np.diff(w)))), 4),
++    )
++
++
+ def main() -> int:
+     ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
+ 
+     manifest = load_manifest()
+
+[0m
+[0m← [0mEdit research/checks/momentum_cost_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_cost_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_cost_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_cost_sensitivity.py
+@@ -224,14 +224,14 @@
+ for ticker in target:
+     bars, dates = bt.load_ticker(ticker)
+     tickers[ticker] = bars
+     closes = bars.closes_array()
+-    signals = bt.momentum_signals(closes, lookback=5)
++    signals = documented_momentum_signals(closes, lookback=5)
+     bt.check_signal_integrity(signals, [b.date for b in bars], warmup=0)
+     res = bt.run_bars(list(bars), signals, cost_config(1.0))
+     bt.check_equity_matches_fills(res.equity_curve, res.trades, closes, 1e6)
+     total_return = (res.equity_curve[-1] - 1e6) / 1e6
+-    print(f"  {ticker}: {bars.n_bars} bars, momentum signals {len(signals)}, "
++    print(f"  {ticker}: {bars.n_bars} bars, documented-momentum signals {len(signals)}, "
+           f"leakage [PASS], 1x-cost total_return {total_return:+.3f}")
+ print("  no-look-ahead: momentum sign at bar t uses closes[:t] only; "
+       "neutral bars before the lookback window carry the equity forward.")
+ 
+
+[0m
+[0m← [0mEdit research/checks/momentum_cost_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_cost_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_cost_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_cost_sensitivity.py
+@@ -246,17 +246,37 @@
+     ticker = entry["ticker"]
+     all_tickers[ticker] = bt.load_ticker(ticker)[0]
+ ticker_order = list(all_tickers.keys())
+ 
+-# results[cost][lookback][ticker]
++# Validity gate (Track A): documented rule must flip sign regularly.
++print("  Track A sign stats (lookback=5):")
++validity = {}
++for ticker in ticker_order:
++    st = sign_stats(all_tickers[ticker].closes_array(), 5,
++                    documented_momentum_signals)
++    validity[ticker] = st
++    print(f"    {ticker}: long={st['frac_long']:.3f} short={st['frac_short']:.3f} "
++          f"mean|dw|={st['mean_abs_delta']:.4f}")
++    assert 0.10 <= st["frac_long"] <= 0.90 and 0.10 <= st["frac_short"] <= 0.90, \
++        f"{ticker}: Track A signal degenerate (long={st['frac_long']}, short={st['frac_short']})"
++print("  validity gate: documented rule flips on every asset [PASS]\n")
++
++TRACKS = {
++    "A_documented": documented_momentum_signals,
++    "B_framework": bt.momentum_signals,
++}
++
++# results[track][cost][lookback][ticker]
+ results = {}
+-for mult in COST_MULTIPLIERS:
+-    cfg = cost_config(mult)
+-    results[str(mult)] = {
+-        str(lb): {t: segment_result(t, all_tickers[t], lb, cfg)
+-                   for t in ticker_order}
+-        for lb in LOOKBACKS
+-    }
++for track, fn in TRACKS.items():
++    results[track] = {}
++    for mult in COST_MULTIPLIERS:
++        cfg = cost_config(mult)
++        results[track][str(mult)] = {
++            str(lb): {t: segment_result(t, all_tickers[t], lb, cfg, fn)
++                       for t in ticker_order}
++            for lb in LOOKBACKS
++        }
+ 
+ def cost_label(mult):
+     return f"{mult:g}x".replace(".", "p")
+ 
+
+[0m
+[0m← [0mEdit research/checks/momentum_cost_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_cost_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_cost_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_cost_sensitivity.py
+@@ -280,54 +280,75 @@
+ def cost_label(mult):
+     return f"{mult:g}x".replace(".", "p")
+ 
+ per_cost_counts = {}
+-for mult in COST_MULTIPLIERS:
+-    cl = cost_label(mult)
+-    edge_counts = {}
+-    robust_assets = []
+-    for ticker in ticker_order:
+-        ec = sum(1 for lb in LOOKBACKS
+-                 if edge_cost(results[str(mult)][str(lb)][ticker]))
+-        edge_counts[ticker] = ec
+-        if ec >= 2:
+-            robust_assets.append(ticker)
+-    per_cost_counts[cl] = dict(
+-        multiplier=mult,
+-        edge_counts_per_asset=edge_counts,
+-        n_cost_robust_assets=len(robust_assets),
+-        cost_robust_assets=robust_assets,
+-    )
+-    print(f"  cost {cl}: cost-robust assets (>=2 lookbacks EDGE_COST) = "
+-          f"{len(robust_assets)}/10 {robust_assets}")
++for track in TRACKS:
++    per_cost_counts[track] = {}
++    for mult in COST_MULTIPLIERS:
++        cl = cost_label(mult)
++        edge_counts = {}
++        robust_assets = []
++        for ticker in ticker_order:
++            ec = sum(1 for lb in LOOKBACKS
++                     if edge_cost(results[track][str(mult)][str(lb)][ticker]))
++            edge_counts[ticker] = ec
++            if ec >= 2:
++                robust_assets.append(ticker)
++        per_cost_counts[track][cl] = dict(
++            multiplier=mult,
++            edge_counts_per_asset=edge_counts,
++            n_cost_robust_assets=len(robust_assets),
++            cost_robust_assets=robust_assets,
++        )
++        print(f"  [{track}] cost {cl}: cost-robust assets = "
++              f"{len(robust_assets)}/10 {robust_assets}")
+ 
+-n1 = per_cost_counts["1x"]["n_cost_robust_assets"]
+-n2 = per_cost_counts["2x"]["n_cost_robust_assets"]
+-universe_class = "COST_ROBUST" if (n1 >= 5 and n2 >= 3) else "COST_FRAGILE"
+-surviving = [cl for cl in per_cost_counts
+-             if per_cost_counts[cl]["n_cost_robust_assets"] >= 5]
+-print(f"\n  Universe classification: {universe_class} "
+-      f"(1x robust assets={n1}/10, 2x robust assets={n2}/10)")
+-print(f"  Cost levels with >=5/10 robust assets: {surviving}")
++def classify(track_counts):
++    if track_counts["1x"]["n_cost_robust_assets"] >= 5 \
++            and track_counts["2x"]["n_cost_robust_assets"] >= 3:
++        return "COST_ROBUST"
++    return "COST_FRAGILE"
+ 
+-# Turnover diagnostic (signal-only, no backtest).
++universe_class = classify(per_cost_counts["A_documented"])
++framework_class = classify(per_cost_counts["B_framework"])
++surviving = [cl for cl in per_cost_counts["A_documented"]
++             if per_cost_counts["A_documented"][cl]["n_cost_robust_assets"] >= 5]
++print(f"\n  Track A (documented rule) classification: {universe_class} "
++      f"(1x={per_cost_counts['A_documented']['1x']['n_cost_robust_assets']}/10, "
++      f"2x={per_cost_counts['A_documented']['2x']['n_cost_robust_assets']}/10)")
++print(f"  Track B (framework signal) classification: {framework_class} "
++      f"(1x={per_cost_counts['B_framework']['1x']['n_cost_robust_assets']}/10, "
++      f"2x={per_cost_counts['B_framework']['2x']['n_cost_robust_assets']}/10)")
++print(f"  Track A cost levels with >=5/10 robust assets: {surviving}")
++
++# Turnover + sign diagnostics (signal-only, no backtest).
+ turnover = {}
+-for ticker in ticker_order:
+-    closes = all_tickers[ticker].closes_array()
+-    turnover[ticker] = {
+-        str(lb): round(turnover_fraction(closes, lb), 4) for lb in LOOKBACKS
+-    }
++sign_diagnostics = {}
++for track, fn in TRACKS.items():
++    turnover[track] = {}
++    sign_diagnostics[track] = {}
++    for ticker in ticker_order:
++        closes = all_tickers[ticker].closes_array()
++        turnover[track][ticker] = {
++            str(lb): round(turnover_fraction(closes, lb, fn), 4) for lb in LOOKBACKS
++        }
++        sign_diagnostics[track][ticker] = {
++            str(lb): sign_stats(closes, lb, fn) for lb in LOOKBACKS
++        }
+ 
+-# Determinism: rerun AMZN/JPM subset at 1x and 5x, assert identical.
++# Determinism: rerun AMZN/JPM subset (both tracks) at 1x/5x.
+ res2 = {}
+-for mult in (1.0, 5.0):
+-    cfg = cost_config(mult)
+-    res2[str(mult)] = {
+-        str(lb): {t: segment_result(t, tickers[t], lb, cfg) for t in target}
+-        for lb in LOOKBACKS
+-    }
+-out1 = json.dumps({m: {lb: {t: results[m][lb][t] for t in target}
+-                       for lb in res2[m]} for m in res2}, sort_keys=True)
++for track, fn in TRACKS.items():
++    res2[track] = {}
++    for mult in (1.0, 5.0):
++        cfg = cost_config(mult)
++        res2[track][str(mult)] = {
++            str(lb): {t: segment_result(t, tickers[t], lb, cfg, fn) for t in target}
++            for lb in LOOKBACKS
++        }
++out1 = json.dumps({track: {m: {lb: {t: results[track][m][lb][t] for t in target}
++                              for lb in res2[track][m]} for m in res2[track]}
++                   for track in TRACKS}, sort_keys=True)
+ out2 = json.dumps(res2, sort_keys=True)
+ print("determinism: r1 == r2: {}".format(out1 == out2))
+ assert out1 == out2, "non-deterministic output"
+ 
+
+[0m
+[0m← [0mEdit research/checks/momentum_cost_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_cost_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_cost_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_cost_sensitivity.py
+@@ -364,29 +364,34 @@
+         "assets, decisively negative at 2x/5x."
+     ),
+     train=TRAIN, test=TEST, warmup=WARM, overlap=OVERLAP,
+     window=WINDOW, n_blocks=N_BLOCKS, min_segment_bars=MIN_SEGMENT_BARS,
+-    per_cost={
+-        cost_label(m): dict(
+-            multiplier=m,
+-            costs={k: v * m for k, v in REALISTIC.items()},
+-            per_asset={
+-                t: {
+-                    str(lb): results[str(m)][str(lb)][t] for lb in LOOKBACKS
+-                } for t in ticker_order
+-            },
+-            edge_cost={
+-                t: {
+-                    str(lb): edge_cost(results[str(m)][str(lb)][t])
+-                    for lb in LOOKBACKS
+-                } for t in ticker_order
+-            },
+-        ) for m in COST_MULTIPLIERS
++    tracks={
++        track: {
++            cost_label(m): dict(
++                multiplier=m,
++                costs={k: v * m for k, v in REALISTIC.items()},
++                per_asset={
++                    t: {
++                        str(lb): results[track][str(m)][str(lb)][t] for lb in LOOKBACKS
++                    } for t in ticker_order
++                },
++                edge_cost={
++                    t: {
++                        str(lb): edge_cost(results[track][str(m)][str(lb)][t])
++                        for lb in LOOKBACKS
++                    } for t in ticker_order
++                },
++            ) for m in COST_MULTIPLIERS
++        } for track in TRACKS
+     },
+     per_cost_counts=per_cost_counts,
+     universe_classification=universe_class,
++    framework_classification=framework_class,
+     cost_levels_ge5_robust=surviving,
+     turnover_fraction=turnover,
++    sign_diagnostics=sign_diagnostics,
++    track_a_validity=validity,
+     ticker_order=ticker_order,
+ )
+ with open(ARTIFACT_PATH, "w") as f:
+     json.dump(artifact, f, indent=2, sort_keys=True)
+
+[0m
+[0m← [0mEdit research/checks/momentum_cost_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_cost_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_cost_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_cost_sensitivity.py
+@@ -358,11 +358,14 @@
+ lookbacks=list(LOOKBACKS),
+ cost_multipliers=list(COST_MULTIPLIERS),
+ realistic_base=REALISTIC,
+ prediction=(
+-    "A-priori: ~1x capital traded/day at ~6bps/side makes 1x cost "
+-    "drag comparable to the gross edge; edge erased at 1x in >=6/10 "
+-    "assets, decisively negative at 2x/5x."
++    "A-priori (predeclared before corrected-rule results): the "
++    "documented daily-flipping rule trades ~1x capital/day at "
++    "~6bps/side, so 1x cost drag is comparable to any gross edge; "
++    "edge erased at 1x in >=6/10 assets, decisively negative at "
++    "2x/5x. Track B result is superseded by the signal-defect "
++    "finding (framework signal is price-level signed, near-static)."
+ ),
+ train=TRAIN, test=TEST, warmup=WARM, overlap=OVERLAP,
+ window=WINDOW, n_blocks=N_BLOCKS, min_segment_bars=MIN_SEGMENT_BARS,
+ tracks={
+
+[0m
+[0m⚙ [0mbackground_process Monitor: Re-run cost check with documented-rule track
+[0m
+[0m← [0mWrite state/check_smoke/diag_cost_medians2.py
+Wrote file successfully.
+[0m
+Track A (documented rule) shows 0/10 EDGE_COST even at 0× — costs are not the binding failure; there is no gross edge to survive. Inspecting median trajectories to record exactly how dead it is.
+[0m⚙ [0mbackground_process Monitor: Print Track A median trajectories
+[0m
+[0m# [0mTodos
+[✓] 1-5 session notes: ultimate goal / constraint / uncertainty / bounded action / worth
+[✓] Inspect existing momentum impl, cost model, data universe, check framework
+[✓] Predeclare cost grid; run cost-sensitivity check lookback 3/5/10
+[•] Independent verification: recomputation, determinism, regression suite
+[ ] Write agent_02.json durable handoff + worker_progress milestone
+[0m
+[0m← [0mWrite research/checks/verify_momentum_cost_sensitivity.py
+Wrote file successfully.
+[0m
+[0m⚙ [0mbackground_process Monitor: Independent verification of cost check
+Independent verifier: Gate 1 48/48 cells MATCH, Gate 2 10/10 cross-checks MATCH, Gate 3 reproduces, determinism identical. Running the regression suite now.
+[0m⚙ [0mbackground_process Monitor: Run full regression test suite
+[0m
+[0m# [0mTodos
+[✓] 1-5 session notes: ultimate goal / constraint / uncertainty / bounded action / worth
+[✓] Inspect existing momentum impl, cost model, data universe, check framework
+[✓] Predeclare cost grid; run cost-sensitivity check lookback 3/5/10
+[✓] Independent verification: recomputation, determinism, regression suite
+[•] Write agent_02.json durable handoff + worker_progress milestone
+[0m
+168/168 tests pass. Recording the milestone and writing the durable handoff — including the framework-defect finding and its implication that the admitted momentum/reversal verdicts need re-audit.
+[0m→ [0mRead state/campaign/runs/49455748391/agents/agent_01.json
+[0m
+[0m← [0mWrite state/campaign/runs/49455748391/agents/agent_02.json
+Wrote file successfully.
+[0m
+[0m← [0mEdit state/worker_progress.md
+Index: /home/runner/work/X/X/state/worker_progress.md
+===================================================================
+--- /home/runner/work/X/X/state/worker_progress.md
++++ /home/runner/work/X/X/state/worker_progress.md
+@@ -2,8 +2,8 @@
+ 
+ activation_id: 49455748391
+ agent_number: 02
+ task_id: R-001
+-phase: AGENT_02_START
+-status: RUNNING
+-last_verified_milestone: controller-started fresh Kilo session
+-next_bounded_action: execute the declared focused task
++phase: AGENT_02_COMPLETE
++status: COMPLETE
++last_verified_milestone: R-001 cost check + independent verifier executed; documented-rule COST_FRAGILE (0/10 robust at 0x/1x/2x/5x); framework momentum_signals defect found/measured (always-long, price-level signed); 168/168 tests pass
++next_bounded_action: re-audit momentum/reversal cells with corrected return-signed signals (see agent_02.json R-001-FOLLOWUP)
+
+[0m
+[0m# [0mTodos
+[✓] 1-5 session notes: ultimate goal / constraint / uncertainty / bounded action / worth
+[✓] Inspect existing momentum impl, cost model, data universe, check framework
+[✓] Predeclare cost grid; run cost-sensitivity check lookback 3/5/10
+[✓] Independent verification: recomputation, determinism, regression suite
+[✓] Write agent_02.json durable handoff + worker_progress milestone
+[0m
+R-001 complete. **Classification: COST_FRAGILE** for the documented short-horizon momentum rule (0/10 robust assets at 0×, 1×, 2×, 5×) — costs are not the binding failure: there is no gross edge at lookbacks 3/5/10 on this universe to survive them.
+

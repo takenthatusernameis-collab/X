@@ -1,0 +1,315 @@
+--- Fresh Kilo session attempt 1 ---
+[0m
+> code · free-kilo
+[0m
+[0m→ [0mRead research/backtest/regime_stability.py[90m [offset=860, limit=100][0m
+[0m✱ [0mGrep "momentum_signals|mean_reversion_signals"[90m 100 matches[0m
+Fixing the defective momentum/mean-reversion signals — inspecting the framework code and downstream importers before patching.
+[0m→ [0mRead research/checks/momentum_cost_sensitivity.py[90m [offset=110, limit=40][0m
+[0m→ [0mRead research/checks/verify_momentum.py[90m [offset=85, limit=30][0m
+[0m→ [0mRead tests/test_regime_stability.py[90m [limit=80][0m
+[0m→ [0mRead research/checks/verify_mean_reversion.py[90m [offset=85, limit=30][0m
+[0m✱ [0mGrep "mean\(np\.log\(closes"[90m 9 matches[0m
+[0m→ [0mRead research/backtest/__init__.py
+[0m→ [0mRead research/backtest/regime_stability.py[90m [limit=40][0m
+[0m→ [0mRead tests/test_regime_stability.py[90m [offset=480, limit=100][0m
+[0m→ [0mRead research/backtest/real_data.py[90m [limit=80][0m
+[0m→ [0mRead research/backtest/regime_stability.py[90m [offset=835, limit=30][0m
+Framework defect confirmed at lines 881/911. Checking real-data availability for known-answer tests before patching.
+[0m
+[0m$ [0mls research/data/raw/ 2>/dev/null | head -20; ls tests/
+AAPL_daily.csv
+AMZN_daily.csv
+GOOGL_daily.csv
+JNJ_daily.csv
+JPM_daily.csv
+META_daily.csv
+MSFT_daily.csv
+NVDA_daily.csv
+TSLA_daily.csv
+XOM_daily.csv
+__pycache__
+test_activation_receipt.py
+test_campaign_agent_validation.py
+test_campaign_architecture.py
+test_campaign_outcome.py
+test_data.py
+test_engine.py
+test_kilo_outcome.py
+test_loader.py
+test_metrics.py
+test_perturbation.py
+test_preflight.py
+test_regime_stability.py
+test_regime_universe.py
+test_staged_secret_scan.py
+test_universe.py
+[0m
+[0m← [0mEdit research/backtest/regime_stability.py
+Index: /home/runner/work/X/X/research/backtest/regime_stability.py
+===================================================================
+--- /home/runner/work/X/X/research/backtest/regime_stability.py
++++ /home/runner/work/X/X/research/backtest/regime_stability.py
+@@ -877,9 +877,9 @@
+ n = len(closes)
+ out: List[Signal] = [Signal(date=i + 1, weight=0.0) for i in range(n)]
+ lookback = int(lookback)
+ for i in range(lookback, n):
+-    ret = float(np.mean(np.log(closes[i - lookback + 1 : i + 1])))
++    ret = float(np.log(float(closes[i])) - np.log(float(closes[i - lookback])))
+     out[i] = Signal(date=i + 1, weight=-1.0 if ret > 0 else 1.0)
+ return out
+ 
+ 
+
+[0m
+[0m← [0mEdit research/backtest/regime_stability.py
+Index: /home/runner/work/X/X/research/backtest/regime_stability.py
+===================================================================
+--- /home/runner/work/X/X/research/backtest/regime_stability.py
++++ /home/runner/work/X/X/research/backtest/regime_stability.py
+@@ -907,9 +907,9 @@
+ n = len(closes)
+ out: List[Signal] = [Signal(date=i + 1, weight=0.0) for i in range(n)]
+ lookback = int(lookback)
+ for i in range(lookback, n):
+-    ret = float(np.mean(np.log(closes[i - lookback + 1 : i + 1])))
++    ret = float(np.log(float(closes[i])) - np.log(float(closes[i - lookback])))
+     out[i] = Signal(date=i + 1, weight=1.0 if ret > 0 else -1.0)
+ return out
+ 
+ 
+
+[0m
+[0m→ [0mRead research/checks/momentum_cost_sensitivity.py[90m [limit=110][0m
+Framework patched. Now adding unit tests covering sign flips, contract, and real-price known-answer behavior.
+[0m→ [0mRead research/checks/momentum_cost_sensitivity.py[90m [offset=150, limit=260][0m
+[0m
+[0m← [0mEdit tests/test_regime_stability.py
+Index: /home/runner/work/X/X/tests/test_regime_stability.py
+===================================================================
+--- /home/runner/work/X/X/tests/test_regime_stability.py
++++ /home/runner/work/X/X/tests/test_regime_stability.py
+@@ -569,6 +569,141 @@
+         )
+         self.assertEqual(result.overall_verdict, r2.overall_verdict)
+ 
+ 
++class TestMomentumMeanReversionSignals(unittest.TestCase):
++    """Unit tests for the corrected momentum / reversal signal classes.
++
++    Regression coverage of the framework defect fixed at slot 4 of run
++    49455748391 (task R-001-FIX): both signal functions previously signed
++    the mean of log price LEVELS, which is identically positive for prices
++    above $1, making momentum always-long and reversal always-short on real
++    data. The documented rules sign the trailing log-RETURN sum, i.e.
++    closes[i] vs closes[i-lookback] in log space.
++    """
++
++    def test_momentum_signals_sign_flips_on_up_down_series(self):
++        """Momentum must go long after a rise and short after a fall.
++
++        Series rises steadily 100..110 (bar 5: log(105)-log(100) > 0), then
++        drops 90, 80, ... so that at bar 7 the trailing 5-day log return
++        log(80)-log(102) < 0. A price-level-signed signal is positive on
++        both bars (mean log level > 0); the corrected signal flips.
++        """
++        closes = np.array([100.0, 101.0, 102.0, 103.0, 104.0, 105.0,
++                           90.0, 80.0, 70.0, 60.0, 50.0, 40.0])
++        mom = bt.momentum_signals(closes, lookback=5)
++        self.assertEqual(len(mom), len(closes))
++        # Neutral before the lookback window.
++        self.assertTrue(all(s.weight == 0.0 for s in mom[:5]))
++        # Bar 5: closes[5]=105 vs closes[0]=100 -> up -> long.
++        self.assertEqual(mom[5].weight, 1.0)
++        # Bar 7: closes[7]=80 vs closes[2]=102 -> down -> short.
++        self.assertEqual(mom[7].weight, -1.0)
++        # Bar 11: closes[11]=40 vs closes[6]=90 -> down -> short.
++        self.assertEqual(mom[11].weight, -1.0)
++
++    def test_mean_reversion_signals_sign_flips_on_up_down_series(self):
++        """Reversal is the exact sign-flip of momentum on the same series."""
++        closes = np.array([100.0, 101.0, 102.0, 103.0, 104.0, 105.0,
++                           90.0, 80.0, 70.0, 60.0, 50.0, 40.0])
++        rev = bt.mean_reversion_signals(closes, lookback=5)
++        self.assertEqual(len(rev), len(closes))
++        self.assertTrue(all(s.weight == 0.0 for s in rev[:5]))
++        # Bar 5 (rise) -> short; bar 7 (fall) -> long.
++        self.assertEqual(rev[5].weight, -1.0)
++        self.assertEqual(rev[7].weight, 1.0)
++        self.assertEqual(rev[11].weight, 1.0)
++        # Exact mirror: active reversal weights are -momentum weights.
++        mom = bt.momentum_signals(closes, lookback=5)
++        for m, r in zip(mom, rev):
++            self.assertEqual(m.weight, -r.weight)
++
++    def test_momentum_reversal_match_log_return_sum(self):
++        """Known-answer: weight = sign(log closes[i] - log closes[i-lb])."""
++        rng = np.random.RandomState(20261006)
++        closes = np.exp(rng.randn(200).cumsum() * 0.02) * 100.0
++        for lookback in (3, 5, 10, 20):
++            mom = bt.momentum_signals(closes, lookback=lookback)
++            rev = bt.mean_reversion_signals(closes, lookback=lookback)
++            for i in range(lookback, len(closes)):
++                ret = float(np.log(closes[i]) - np.log(closes[i - lookback]))
++                self.assertEqual(mom[i].weight, 1.0 if ret > 0 else -1.0,
++                                 msg=("mom", lookback, i))
++                self.assertEqual(rev[i].weight, -1.0 if ret > 0 else 1.0,
++                                 msg=("rev", lookback, i))
++
++    def test_momentum_reactivation_short_series_and_tie(self):
++        """Short series -> all neutral; flat window (ret==0) -> short/long."""
++        closes = np.array([100.0, 101.0, 102.0])
++        self.assertTrue(all(s.weight == 0.0
++                            for s in bt.momentum_signals(closes, lookback=5)))
++        self.assertTrue(all(s.weight == 0.0
++                            for s in bt.mean_reversion_signals(closes, lookback=5)))
++        flat = np.full(10, 100.0)
++        mom = bt.momentum_signals(flat, lookback=5)
++        rev = bt.mean_reversion_signals(flat, lookback=5)
++        # ret == 0 is not > 0: momentum -1, reversal +1 (documented else-branch).
++        self.assertEqual(mom[9].weight, -1.0)
++        self.assertEqual(rev[9].weight, 1.0)
++
++    def test_momentum_signals_past_only(self):
++        """Signal at bar i must not depend on closes[i+1:]."""
++        rng = np.random.RandomState(7)
++        closes = np.exp(rng.randn(300).cumsum() * 0.02) * 100.0
++        tweaked = np.array(closes, copy=True)
++        tweaked[150:] *= 3.0
++        orig = bt.momentum_signals(closes, lookback=5)
++        alt = bt.momentum_signals(tweaked, lookback=5)
++        for i in range(5, 150):
++            self.assertEqual(orig[i].weight, alt[i].weight, msg=i)
++
++    def test_momentum_signals_real_aapl_known_answer(self):
++        """Known-answer on real prices: AAPL must flip between long/short.
++
++        Guards the always-long defect (measured frac_long=1.0000 pre-fix).
++        Every active weight must equal the sign of the trailing 5-day log
++        return computed directly from the loaded closes.
++        """
++        bars, _ = bt.load_ticker("AAPL")
++        closes = bars.closes_array()
++        mom = bt.momentum_signals(closes, lookback=5)
++        rev = bt.mean_reversion_signals(closes, lookback=5)
++        self.assertEqual(len(mom), len(closes))
++        active = [s.weight for s in mom[5:]]
++        frac_long = sum(1 for w in active if w > 0) / len(active)
++        frac_short = sum(1 for w in active if w < 0) / len(active)
++        # The corrected rule flips regularly on real data (defect: 1.0000/0.0).
++        self.assertGreater(frac_long, 0.10)
++        self.assertLess(frac_long, 0.90)
++        self.assertGreater(frac_short, 0.10)
++        self.assertLess(frac_short, 0.90)
++        for i in range(5, len(closes)):
++            ret = float(np.log(closes[i]) - np.log(closes[i - 5]))
++            self.assertEqual(mom[i].weight, 1.0 if ret > 0 else -1.0, msg=i)
++            self.assertEqual(rev[i].weight, -r_w(mom, i) if False else
++                             (-1.0 if ret > 0 else 1.0), msg=i)
++
++    def test_momentum_in_regime_stress(self):
++        """Corrected momentum integrates with regime_stress deterministically."""
++        bars = bt.generate_bars(600, seed=11)
++        grid = bt.parameter_grid_around((("lookback", 5),))
++        result = bt.regime_stress(
++            bt.momentum_signals, list(bars), grid, (("lookback", 5.0),),
++            train_window=60, test_window=20, warmup=0,
++        )
++        self.assertIn(result.overall_verdict,
++                      ("CONSISTENT_WITH_NOISE", "REGIME_STABLE",
++                       "REGIME_DEPENDENT", "REGIME_STABLE_LOSS"))
++        r2 = bt.regime_stress(
++            bt.momentum_signals, list(bars), grid, (("lookback", 5.0),),
++            train_window=60, test_window=20, warmup=0,
++        )
++        self.assertEqual(result.overall_verdict, r2.overall_verdict)
++
++
++def r_w(sig, i):
++    return sig[i].weight
++
++
+ if __name__ == "__main__":
+     unittest.main(verbosity=2)
+
+[0m
+[0m← [0mEdit tests/test_regime_stability.py
+Index: /home/runner/work/X/X/tests/test_regime_stability.py
+===================================================================
+--- /home/runner/work/X/X/tests/test_regime_stability.py
++++ /home/runner/work/X/X/tests/test_regime_stability.py
+@@ -679,10 +679,9 @@
+     self.assertLess(frac_short, 0.90)
+     for i in range(5, len(closes)):
+         ret = float(np.log(closes[i]) - np.log(closes[i - 5]))
+         self.assertEqual(mom[i].weight, 1.0 if ret > 0 else -1.0, msg=i)
+-        self.assertEqual(rev[i].weight, -r_w(mom, i) if False else
+-                         (-1.0 if ret > 0 else 1.0), msg=i)
++        self.assertEqual(rev[i].weight, -1.0 if ret > 0 else 1.0, msg=i)
+ 
+ def test_momentum_in_regime_stress(self):
+     """Corrected momentum integrates with regime_stress deterministically."""
+     bars = bt.generate_bars(600, seed=11)
+
+[0m
+[0m← [0mEdit tests/test_regime_stability.py
+Index: /home/runner/work/X/X/tests/test_regime_stability.py
+===================================================================
+--- /home/runner/work/X/X/tests/test_regime_stability.py
++++ /home/runner/work/X/X/tests/test_regime_stability.py
+@@ -699,10 +699,6 @@
+         )
+         self.assertEqual(result.overall_verdict, r2.overall_verdict)
+ 
+ 
+-def r_w(sig, i):
+-    return sig[i].weight
+-
+-
+ if __name__ == "__main__":
+     unittest.main(verbosity=2)
+
+[0m
+[0m$ [0mpython3 -m unittest tests.test_regime_stability.TestMomentumMeanReversionSignals -v
+test_mean_reversion_signals_sign_flips_on_up_down_series (tests.test_regime_stability.TestMomentumMeanReversionSignals.test_mean_reversion_signals_sign_flips_on_up_down_series)
+Reversal is the exact sign-flip of momentum on the same series. ... ok
+test_momentum_in_regime_stress (tests.test_regime_stability.TestMomentumMeanReversionSignals.test_momentum_in_regime_stress)
+Corrected momentum integrates with regime_stress deterministically. ... ok
+test_momentum_reactivation_short_series_and_tie (tests.test_regime_stability.TestMomentumMeanReversionSignals.test_momentum_reactivation_short_series_and_tie)
+Short series -> all neutral; flat window (ret==0) -> short/long. ... ok
+test_momentum_reversal_match_log_return_sum (tests.test_regime_stability.TestMomentumMeanReversionSignals.test_momentum_reversal_match_log_return_sum)
+Known-answer: weight = sign(log closes[i] - log closes[i-lb]). ... ok
+test_momentum_signals_past_only (tests.test_regime_stability.TestMomentumMeanReversionSignals.test_momentum_signals_past_only)
+Signal at bar i must not depend on closes[i+1:]. ... ok
+test_momentum_signals_real_aapl_known_answer (tests.test_regime_stability.TestMomentumMeanReversionSignals.test_momentum_signals_real_aapl_known_answer)
+Known-answer on real prices: AAPL must flip between long/short. ... ok
+test_momentum_signals_sign_flips_on_up_down_series (tests.test_regime_stability.TestMomentumMeanReversionSignals.test_momentum_signals_sign_flips_on_up_down_series)
+Momentum must go long after a rise and short after a fall. ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.478s
+
+OK
+[0m
+New unit tests pass. Running the full regression suite to check for verdict changes beyond momentum/reversal cells.
+[0m$ [0mpython3 -m unittest discover -s tests 2>&1 | tail -5
+............................................
+----------------------------------------------------------------------
+Ran 175 tests in 17.580s
+
+OK
+[0m
+[0m✱ [0mGrep "momentum_signals|mean_reversion_signals"[90m in research · 55 matches[0m
+Full suite green (175 tests). Inventorying downstream importers for the durable record.
+[0m
+[0m← [0mWrite state/campaign/runs/49455748391/agents/agent_04.json
+Wrote file successfully.
+[0m
+[0m✗ [0mpython3 -c "import json; d=json.load(open('state/campaign/runs/49455748391/agents/agent_04.json')); req=['agent_number','role','task_id','objective','bottleneck','question','action','changed','verified','unverified','observed_effect','uncertainty_targeted','uncertainty_reduced','process_decision','research_result','decision','next','candidate_tasks','complexity_added','failure_class','task_selection_observation']; print('missing:', [k for k in req if k not in d]); print('decision:', d['decision'], '| process:', d['process_decision'], '| failure:', d['failure_class'], '| types ok:', all(isinstance(d[k], list) for k in ('changed','verified','unverified')))" failed
+[91m[1mError: [0mThe user has specified a rule which prevents you from using this specific tool call. Here are some of the relevant rules {"permission":"bash","pattern":"python3 -c *","action":"deny","source":"project"}
+[0m✗ [0mpython3 -m json.tool state/campaign/runs/49455748391/agents/agent_04.json > /dev/null && echo JSON_VALID failed
+[91m[1mError: [0mThe user has specified a rule which prevents you from using this specific tool call. Here are some of the relevant rules {"permission":"bash","pattern":"*","action":"deny","source":"project"}
+[0m→ [0mRead state/campaign/runs/49455748391/agents/agent_04.json[90m [limit=15][0m
+Task R-001-FIX complete. Evidence gate satisfied; stopping per contract.
+
