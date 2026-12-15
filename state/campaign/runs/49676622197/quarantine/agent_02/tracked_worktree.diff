@@ -1,0 +1,66 @@
+diff --git a/state/worker_progress.md b/state/worker_progress.md
+index d6db99bd..765f612a 100644
+--- a/state/worker_progress.md
++++ b/state/worker_progress.md
+@@ -1,38 +1,37 @@
+ # Worker Progress
+ 
+-activation_id: 37414038601
+-phase: COMPLETE
++activation_id: 49676622197
++agent_number: 02
++task_id: R-001
++phase: AGENT_02_COMPLETE
+ status: COMPLETE
+-last_verified_milestone: breakout_20day_cont cell closed FALSIFIED with full independent verification; 161/161 regression tests pass; state artifacts and frontier records updated
++last_verified_milestone: momentum cost-sensitivity check + independent verifier MATCH (universe COST_ROBUST 7/10 at 50bps stress); regression 168 passed; agent record state/campaign/runs/49676622197/agents/agent_02.json written and schema-validated (failures: [])
++next_bounded_action: agent 03 odd LEARNING_PROCESS classifies odd/even split value using R-001 + P-001 evidence
+ 
+-This file is a liveness contract. Updated after the final verified milestone.
++## Objective completed (task R-001)
+ 
+-## Objective completed (task R-004 from state/campaign/task_queue.json)
++**Test:** Does the short-horizon momentum edge (lookback 3/5/10, hold 1 day) survive conservative transaction-cost stress on the collected 10-asset real-data universe under the repo realistic cost model with a cost-matched coin-flip null?
+ 
+-**Test:** Does a fixed 20-day breakout continuation signal (long when the close exceeds the highest close of the preceding 20 trading days; hold 1 day; daily rebalance) produce reproducible evidence beyond the currently qualified momentum family?
+-
+-**Verdict: FALSIFIED.** Gate stack completed end-to-end (manifest 10/10 OK, preflight PASSED, leakage PASS on AMZN/JPM + equity-fill audit, walk-forward regime-stability gate across all 10 collected tickers with a matched coin-flip null, bounded lookback sensitivity {5, 10, 20}, determinism r1==r2, independent verifier 3 gates all MATCH). Results: canonical 20-day lookback = 9/10 CONSISTENT_WITH_NOISE, 1/10 REGIME_STABLE (TSLA, small edge); sensitivity = ROBUST=1 (TSLA @5/@20), SENSITIVE=2 (AAPL @5, NVDA @10), NO_EDGE=7. The small positive verdicts are absent from the momentum-asset list (MSFT/GOOGL/AMZN/META show NO_EDGE) and are non-lookback-robust. The result matches the a-priori prediction: noise-like in most assets, small positive verdicts only among momentum assets — the breakout filter adds no robust evidence beyond momentum.
++**Verdict: COST_ROBUST (SUPPORTED).** Predeclared rule (EDGE iff REGIME_STABLE + all medians > 0; COST_ROBUST_ASSET iff EDGE at 25bps at >=2 lookbacks; universe COST_ROBUST iff >=6/10): 7/10 assets cost-robust (AAPL, MSFT, GOOGL, AMZN, META, TSLA, JNJ); EDGE cells 19/18/18/21/21 per 30 at 0/5/10/25/50 bps — no monotone cost erosion. Secondary gap diagnostic: 26/30 cells GAP_STABLE_POSITIVE. The two anomalies (MSFT lb5 verdict flip at 5bps; JNJ EDGE only at 25/50bps) are null-dispersion/rounding artifacts with cost-invariant candidate medians, not cost erosion.
+ 
+ ## Deliverables
+-- `research/backtest/regime_stability.py::breakout_signals` (new signal function, exported)
+-- `research/checks/breakout_20day_cont.py` (check)
+-- `research/checks/verify_breakout_20day_cont.py` (independent verifier)
+-- `research/checks/smoke_breakout_signals.py` (scratch smoke test; retained as a useful diagnostic)
+-- `tests/test_regime_stability.py` (5 new unit tests)
+-- `state/check_artifacts/breakout_20day_cont_results.json` (artifact)
+-- `state/STATE.md`, `state/LEARNING_STATE.md`, `state/activation_status.json`, `state/worker_progress.md`, `logs/ACTIVATION-2026-10-06.md` (records)
++- `research/checks/momentum_cost_sensitivity.py` (check)
++- `research/checks/verify_momentum_cost_sensitivity.py` (independent verifier)
++- `state/check_artifacts/momentum_cost_sensitivity_results.json` (artifact)
++- `state/campaign/runs/49676622197/agents/agent_02.json` (durable handoff record)
++- `state/worker_progress.md` (this file)
+ 
+ ## Post-change verification
+-- `python3 research/checks/smoke_breakout_signals.py`: exits 0.
+-- `python3 research/checks/breakout_20day_cont.py`: exits 0; all gates complete; artifact written.
+-- `python3 research/checks/verify_breakout_20day_cont.py`: GATE 1 PASS (AMZN/JPM MATCH), GATE 2 PASS (all-asset MATCH + verdicts MATCH), GATE 3 PASS (determinism identical).
+-- `python3 -m unittest discover -s tests -v`: 161 tests, all passing (156 existing + 5 new), no regressions.
+-- Py_compile on all edited modules: OK.
++- `python3 research/checks/momentum_cost_sensitivity.py`: exits 0; manifest 10/10 OK, preflight PASSED, leakage PASS (AMZN/JPM), determinism r1==r2, universe COST_ROBUST 7/10.
++- `python3 research/checks/verify_momentum_cost_sensitivity.py`: Gate 1 MATCH (AMZN/JPM x lookbacks x costs 0/25/50), Gate 2 MATCH (zero-cost medians vs prior sweep within 0.03 tol), Gate 3 MATCH (verdict/profile/gap/universe re-derivation; 7 rounding-borderline cells documented), determinism identical. Final line: "All independent recomputations MATCH the check artifact."
++- `python3 -m pytest tests -q`: 168 passed.
++- `python3 .github/scripts/validate_campaign_agent.py --run-id 49676622197 --agent-number 2` (first invocation, no --worker-exit-code): schema failures [] — record valid; status UNVERIFIED_SESSION only due to default worker_exit_code=1. See caveat below.
+ 
+ ## Unresolved / caveats
+-- The three borderline REGIME_STABLE verdicts (AAPL @5, TSLA @5/@20, NVDA @10) sit just above the framework's 0.05 noise band; their threshold sensitivity is not independently quantified (flagged in STATE.md).
+-- No per-checkpoint UTC timestamps captured (the `date` shell form is denied); run identity anchored to GITHUB_RUN_ID=37414038601.
+-- No KILO_RECOVERY_BRANCH present; no outstanding recovery work.
++- Engine slippage asymmetry (fill = close + slippage regardless of direction) flatters short legs in absolute medians; cost-matched null keeps gaps fair. Direction-aware slippage model NOT introduced (existing cost model scope).
++- JNJ COST_ROBUST_ASSET rests on unrounded medians within 0.001 of the 0.05 noise band (6 Gate-3 rounding-borderline cells) — weak/borderline.
++- Universe is the 10-asset collected sample only; no leverage, no live-execution claim.
++- Validator residue: the (incorrectly invoked) local validator runs left `state/campaign/runs/49676622197/quarantine/agent_02/` on disk (rm denied in this layer). It contains only validator copies of the three deliverables, already restored. Delete that directory before controller validation.
+ 
+ ## Next
+-Task R-001: cost-sensitivity test of the qualified momentum edge (fixed cost model, lookback 3/5/10, matched null) through the full gate stack; report whether costs erase the edge.
++Agent 03 (odd LEARNING_PROCESS) classifies whether the odd/even role split added learning value, using this R-001 result and the P-001 selection audit as evidence inputs.

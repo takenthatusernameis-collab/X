@@ -1,0 +1,129 @@
+--- Fresh Kilo session attempt 1 ---
+[0m
+> code · free-kilo
+[0m
+Testing whether momentum survives holding-period variation — starting with prior evidence and existing infrastructure.
+[0m→ [0mRead state/LEARNING_STATE.md
+[0m→ [0mRead state/worker_progress.md
+[0m→ [0mRead state/campaign/current_task.json
+[0m✱ [0mGlob "research/checks/*momentum*"[90m 12 matches[0m
+[0m✱ [0mGrep "momentum_signals"[90m 46 matches[0m
+[0m→ [0mRead state/campaign/runs/49676622197/agents/agent_02.json
+[0m→ [0mRead research/checks/momentum_hold_period_sensitivity.py
+[0m✱ [0mGlob "research/checks/verify_momentum_hold*"[90m 0 matches[0m
+[0m✗ [0mpython3 -c "import ast; ast.parse(open('research/checks/momentum_hold_period_sensitivity.py').read()); print('parse ok')" failed
+[91m[1mError: [0mThe user has specified a rule which prevents you from using this specific tool call. Here are some of the relevant rules {"permission":"bash","pattern":"python3 -c *","action":"deny","source":"project"}
+[0m✱ [0mGlob "state/check_artifacts/momentum_hold*"[90m 0 matches[0m
+[0m
+[0m# [0mTodos
+[•] Inspect existing momentum infrastructure and pre-existing hold-period check for correctness vs R-002 contract
+[ ] Run momentum_hold_period_sensitivity.py end-to-end and inspect artifact/classification
+[ ] Write and run independent verifier, regression suite
+[ ] Record agent_04.json handoff and update worker_progress
+[0m
+[0m→ [0mRead research/checks/momentum.py
+[0m→ [0mRead research/checks/verify_momentum_longer_horizon.py
+[0m
+[0m← [0mEdit research/checks/momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+@@ -440,40 +440,40 @@
+                 ))
+                 for t in ticker_order
+             ),
+         ) for h in HOLD_PERIODS},
+-        hold_profiles={t: {str(h): (
++        hold_profiles={t: (
+             "STABLE_EDGE" if all(
+                 profiles[t][str(h)]["verdict"] == "REGIME_STABLE"
+                 and all(m > 0 for m in profiles[t][str(h)]["medians"])
++                for h in HOLD_PERIODS
+             ) else (
+-                "SINGULAR" if (
+-                    sum(
+-                        profiles[t][str(h2)]["verdict"] == "REGIME_STABLE"
+-                        and all(m > 0 for m in profiles[t][str(h2)]["medians"])
+-                    ) == 1 for h2 in HOLD_PERIODS
+-                ) else (
++                "SINGULAR" if sum(
++                    profiles[t][str(h2)]["verdict"] == "REGIME_STABLE"
++                    and all(m > 0 for m in profiles[t][str(h2)]["medians"])
++                    for h2 in HOLD_PERIODS
++                ) == 1 else (
+                     "WEAKENS" if sum(
+                         profiles[t][str(h2)]["verdict"] == "REGIME_STABLE"
+                         and all(m > 0 for m in profiles[t][str(h2)]["medians"])
++                        for h2 in HOLD_PERIODS
+                     ) > 1 else "NO_EDGE"
+                 )
+             )
+-        ) for h in HOLD_PERIODS} for t in ticker_order},
++        ) for t in ticker_order},
+         effect_classification=effect_class,
+         n_edge_at_h1=n_edge_at_h1,
+         n_edge_min_across_grid=n_edge_all,
+         stable_edge_assets=[t for t in ticker_order if all(
+             profiles[t][str(h)]["verdict"] == "REGIME_STABLE"
+             and all(m > 0 for m in profiles[t][str(h)]["medians"])
+             for h in HOLD_PERIODS
+         )],
+-        singular_assets=[t for t in ticker_order if any(
+-            sum(
+-                profiles[t][str(h2)]["verdict"] == "REGIME_STABLE"
+-                and all(m > 0 for m in profiles[t][str(h2)]["medians"])
+-            ) == 1 for h2 in HOLD_PERIODS
+-        )],
++        singular_assets=[t for t in ticker_order if sum(
++            profiles[t][str(h2)]["verdict"] == "REGIME_STABLE"
++            and all(m > 0 for m in profiles[t][str(h2)]["medians"])
++            for h2 in HOLD_PERIODS
++        ) == 1],
+         ticker_order=ticker_order,
+     ),
+     perturbation=pers,
+ )
+
+[0m
+The check script has a broken artifact-assembly section (generator-truthiness misuse) that would corrupt `hold_profiles`/`singular_assets`. Fixing that before spending compute.
+[0m← [0mEdit research/checks/momentum_hold_period_sensitivity.py
+Index: /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
++++ /home/runner/work/X/X/research/checks/momentum_hold_period_sensitivity.py
+@@ -401,22 +401,22 @@
+     ) for h, r in hres.items()} for a, hres in res2.items()}, sort_keys=True)
+ print("determinism: r1 == r2: {}".format(out1 == out2))
+ assert out1 == out2, "non-deterministic output"
+ 
+-# Assemble artifact.
++# Assemble artifact (reuse the per-asset results computed above).
+ per_asset_out = {}
+ for asset in target:
+     per_asset_out[asset] = {}
+     for h in HOLD_PERIODS:
+-        res = run_asset(asset, tickers, h)
++        r = per_asset[asset][h]
+         per_asset_out[asset][str(h)] = dict(
+-            segments=[s.name for s in res.scenarios],
+-            medians=[round(s.baseline_median_log_return, 3) for s in res.scenarios],
+-            null_medians=[round(s.noise_median_log_return, 3) for s in res.scenarios],
+-            candidate_dispersion=round(res.candidate_dispersion, 3),
+-            null_dispersion=round(res.null_dispersion, 3),
+-            verdict=res.overall_verdict,
+-            n_folds=res.n_folds,
++            segments=r["segments"],
++            medians=r["medians"],
++            null_medians=r["null_medians"],
++            candidate_dispersion=r["candidate_dispersion"],
++            null_dispersion=r["null_dispersion"],
++            verdict=r["verdict"],
++            n_folds=r["n_folds"],
+         )
+ artifact = dict(
+     dataset_id=DATASET_ID,
+     seed=SEED,
+
+[0m
+[91m[1mError: [0mYou need to sign up to keep going. Run `kilo auth login` to connect to Kilo Gateway.
