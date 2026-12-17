@@ -1,0 +1,210 @@
+--- Fresh Kilo session attempt 1 ---
+[0m
+> code · free-kilo
+[0m
+[0m✱ [0mGrep "momentum"[90m 100 matches[0m
+[0m✱ [0mGrep "cost"[90m 17 matches[0m
+[0m✱ [0mGrep "cost"[90m 17 matches[0m
+[0m→ [0mRead research/backtest/engine.py[90m [limit=2000][0m
+[0m✗ [0mGlob "" failed[90m in research/checks/momentum.py[0m
+[91m[1mError: [0mThe glob tool was called with invalid arguments: ["pattern"]: is missing and is required.
+Please rewrite the input so it satisfies the expected schema.
+[0m✗ [0mGlob "" failed[90m in */momentum.py[0m
+[91m[1mError: [0mThe glob tool was called with invalid arguments: ["pattern"]: is missing and is required.
+Please rewrite the input so it satisfies the expected schema.
+[0m✱ [0mGlob "*/momentum.py"[90m 0 matches[0m
+[0m✱ [0mGlob "*/checks/momentum.py"[90m 1 match[0m
+[0m→ [0mRead research/checks/momentum.py[90m [limit=2000][0m
+[0m✱ [0mGrep "realistic.*cost"[90m 7 matches[0m
+[0m→ [0mRead examples/ma_crossover_real_data.py[90m [limit=200][0m
+[0m→ [0mRead examples/volatility_regime_filter.py[90m [limit=200][0m
+[0m✱ [0mGrep "def parameter_sweep"[90m 1 match[0m
+[0m→ [0mRead research/backtest/perturbation.py[90m [limit=200][0m
+[0m→ [0mRead research/backtest/perturbation.py[90m [limit=250][0m
+[0m→ [0mRead research/checks/momentum.py[90m [view_range=[180, 195]][0m
+[0m✱ [0mGrep "bt.BacktestConfig(initial_capital=1e6)"[90m 0 matches[0m
+[0m✗ [0mGrep "BacktestConfig(initial_capital" failed
+[91m[1mError: [0mrg: regex parse error:
+    (?:BacktestConfig(initial_capital)
+    ^
+error: unclosed group
+[0m✱ [0mGrep "BacktestConfig"[90m 100 matches[0m
+[0m→ [0mRead research/checks/momentum.py[90m [view_range=[180, 190]][0m
+[0m→ [0mRead research/checks/momentum.py[90m [view_range=[184, 186]][0m
+[0m→ [0mRead research/checks/momentum.py[90m [view_range=[120, 130]][0m
+[0m
+[0m← [0mEdit research/checks/momentum.py
+Index: /home/runner/work/X/X/research/checks/momentum.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum.py
++++ /home/runner/work/X/X/research/checks/momentum.py
+@@ -181,9 +181,9 @@
+ tickers[ticker] = bars
+ closes = bars.closes_array()
+ signals = bt.momentum_signals(closes, lookback=LOOKBACK)
+ bt.check_signal_integrity(signals, [b.date for b in bars], warmup=0)
+-res = bt.run_bars(list(bars), signals, bt.BacktestConfig(initial_capital=1e6))
++res = bt.run_bars(list(bars), signals, bt.BacktestConfig(initial_capital=1e6, commission_per_trade=2.0, commission_per_share=0.003, slippage_cents=2.0, slippage_proportional=0.0005))
+ bt.check_equity_matches_fills(res.equity_curve, res.trades, closes, 1e6)
+ total_return = (res.equity_curve[-1] - 1e6) / 1e6
+ print(f"  {ticker}: {bars.n_bars} bars, momentum signals {len(signals)}, "
+       f"leakage [PASS], total_return {total_return:+.3f}")
+
+[0m
+[0m← [0mEdit research/checks/momentum.py
+Index: /home/runner/work/X/X/research/checks/momentum.py
+===================================================================
+--- /home/runner/work/X/X/research/checks/momentum.py
++++ /home/runner/work/X/X/research/checks/momentum.py
+@@ -125,8 +125,9 @@
+     test_window=20,
+     warmup=10,
+     overlap_window=10,
+     periods_per_year=252,
++    cfg=bt.BacktestConfig(initial_capital=1e6, commission_per_trade=2.0, commission_per_share=0.003, slippage_cents=2.0, slippage_proportional=0.0005),
+ )
+ summary = bt.sweep_summary(sweep, baseline=(("lookback", LOOKBACK),))
+ noise = bt.noise_benchmark(
+     bars=bars,
+
+[0m
+[0m$ [0mpython research/checks/momentum.py
+=== 1. Manifest integrity ===
+  AAPL: OK
+  MSFT: OK
+  GOOGL: OK
+  AMZN: OK
+  META: OK
+  NVDA: OK
+  TSLA: OK
+  JPM: OK
+  JNJ: OK
+  XOM: OK
+  dataset: yf-ohlcv-universe-2009-to-2026-10-03 | collection: 2026-10-03 | universe: 10
+
+=== 2. Data preflight (research/data/preflight.py) ===
+[PASS] 1. Existence and integrity: all 10 files present; checksums match
+[PASS] 8. Survivorship: universe fixed to 10 members per manifest; no delisted or newly added members in dataset
+[PASS] 2. Completeness (AAPL): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (MSFT): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (GOOGL): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (AMZN): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (META): 3614 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (NVDA): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (TSLA): 4091 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (JPM): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (JNJ): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 2. Completeness (XOM): 4465 rows; 2 missing trading day(s) fully explained by documented holidays + source data gaps 2018-12-05,2025-01-09
+[PASS] 3. Ordering (AAPL): dates strictly non-decreasing
+[PASS] 3. Ordering (MSFT): dates strictly non-decreasing
+[PASS] 3. Ordering (GOOGL): dates strictly non-decreasing
+[PASS] 3. Ordering (AMZN): dates strictly non-decreasing
+[PASS] 3. Ordering (META): dates strictly non-decreasing
+[PASS] 3. Ordering (NVDA): dates strictly non-decreasing
+[PASS] 3. Ordering (TSLA): dates strictly non-decreasing
+[PASS] 3. Ordering (JPM): dates strictly non-decreasing
+[PASS] 3. Ordering (JNJ): dates strictly non-decreasing
+[PASS] 3. Ordering (XOM): dates strictly non-decreasing
+[PASS] 4. No future dates (AAPL): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (MSFT): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (GOOGL): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (AMZN): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (META): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (NVDA): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (TSLA): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (JPM): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (JNJ): no bars after collection date 2026-10-03
+[PASS] 4. No future dates (XOM): no bars after collection date 2026-10-03
+[PASS] 5. OHLC cross-consistency (AAPL): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (MSFT): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (GOOGL): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (AMZN): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (META): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (NVDA): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (TSLA): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (JPM): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (JNJ): low <= open/close <= high on all bars
+[PASS] 5. OHLC cross-consistency (XOM): low <= open/close <= high on all bars
+[PASS] 6. Volume non-negative finite (AAPL): all volume fields valid
+[PASS] 6. Volume non-negative finite (MSFT): all volume fields valid
+[PASS] 6. Volume non-negative finite (GOOGL): all volume fields valid
+[PASS] 6. Volume non-negative finite (AMZN): all volume fields valid
+[PASS] 6. Volume non-negative finite (META): all volume fields valid
+[PASS] 6. Volume non-negative finite (NVDA): all volume fields valid
+[PASS] 6. Volume non-negative finite (TSLA): all volume fields valid
+[PASS] 6. Volume non-negative finite (JPM): all volume fields valid
+[PASS] 6. Volume non-negative finite (JNJ): all volume fields valid
+[PASS] 6. Volume non-negative finite (XOM): all volume fields valid
+[PASS] 7. Price positivity (AAPL): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (MSFT): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (GOOGL): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (AMZN): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (META): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (NVDA): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (TSLA): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (JPM): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (JNJ): all closes positive, no zero-price bars
+[PASS] 7. Price positivity (XOM): all closes positive, no zero-price bars
+[PASS] 10. Known gaps audit: all documented gaps verified genuinely absent in every ticker
+=== Preflight summary ===
+Dataset: yf-ohlcv-universe-2009-to-2026-10-03 | universe: 10 | collection: 2026-10-03 | windows: 4 | bars per ticker: {'AAPL': 4465, 'MSFT': 4465, 'GOOGL': 4465, 'AMZN': 4465, 'META': 3614, 'NVDA': 4465, 'TSLA': 4091, 'JPM': 4465, 'JNJ': 4465, 'XOM': 4465}
+
+PREFLIGHT PASSED: all data-quality and survivorship checks passed
+
+=== 3. Leakage review per asset ===
+  AMZN: 4465 bars, momentum signals 4465, leakage [PASS], total_return +5.518
+  JPM: 4465 bars, momentum signals 4465, leakage [PASS], total_return +3.904
+  no-look-ahead: momentum sign at bar t uses closes[:t] only; neutral bars before the lookback window carry the equity forward.
+
+=== 4. Momentum vs base MA(20/60) on REGIME_DEPENDENT assets ===
+Momentum: long the previous 5-day return, hold 1 day, daily rebalanced. Params: walk-forward per segment train=252d / test=84d / warmup=60d / overlap=60d, min 400 bars/segment, compared vs coin-flip null on the same segments
+
+Segments: 4 contiguous blocks by date, past-only volatility classifier (turbulent = block median trailing-60-bar realized vol > series-wide median)
+
+Asset: AMZN
+  variant        segments                     candidate_medians            cand_disp     null_disp     verdict
+  base_ma        [turbulent,calm,turbulent]   [0.046,0.001,-0.154]             +0.086      +0.043  REGIME_DEPENDENT
+  momentum       [turbulent,calm,turbulent]   [0.065,0.076,0.077]              +0.005      +0.019  REGIME_STABLE
+
+Asset: JPM
+  variant        segments                     candidate_medians            cand_disp     null_disp     verdict
+  base_ma        [turbulent,calm,turbulent]   [0.109,-0.006,0.033]             +0.047      +0.003  REGIME_DEPENDENT
+  momentum       [turbulent,calm,turbulent]   [0.113,0.044,0.083]              +0.028      +0.012  REGIME_DEPENDENT
+
+=== 5. Momentum across collected universe ===
+  === Regime-stability across universe ===
+  
+  Tickers: 10  (order: AAPL, MSFT, GOOGL, AMZN, META, NVDA, TSLA, JPM, JNJ, XOM)
+  Verdict counts: CONSISTENT_WITH_NOISE=2, REGIME_STABLE=7, REGIME_STABLE_LOSS=0, REGIME_DEPENDENT=1
+  
+  Per-asset regime-stability results:
+    AAPL  : segments=[turbulent, calm, turbulent, calm] candidate_medians=[+0.071, +0.054, +0.092, +0.069] dispersion=+0.014 verdict=REGIME_STABLE
+    MSFT  : segments=[calm, turbulent] candidate_medians=[+0.052, +0.072] dispersion=+0.010 verdict=REGIME_STABLE
+    GOOGL : segments=[turbulent, calm, turbulent] candidate_medians=[+0.069, +0.071, +0.101] dispersion=+0.015 verdict=REGIME_STABLE
+    AMZN  : segments=[turbulent, calm, turbulent] candidate_medians=[+0.065, +0.076, +0.077] dispersion=+0.005 verdict=REGIME_STABLE
+    META  : segments=[turbulent, calm, turbulent] candidate_medians=[+0.073, +0.067, +0.042] dispersion=+0.013 verdict=REGIME_STABLE
+    NVDA  : segments=[turbulent, calm, turbulent] candidate_medians=[-0.038, +0.013, +0.100] dispersion=+0.057 verdict=REGIME_STABLE
+    TSLA  : segments=[turbulent, calm, turbulent] candidate_medians=[+0.132, +0.016, +0.107] dispersion=+0.050 verdict=REGIME_STABLE
+    JPM   : segments=[turbulent, calm, turbulent] candidate_medians=[+0.113, +0.044, +0.083] dispersion=+0.028 verdict=REGIME_DEPENDENT
+    JNJ   : segments=[calm, turbulent] candidate_medians=[+0.050, +0.046] dispersion=+0.002 verdict=CONSISTENT_WITH_NOISE
+    XOM   : segments=[calm, turbulent] candidate_medians=[+0.018, +0.037] dispersion=+0.009 verdict=CONSISTENT_WITH_NOISE
+  
+  Interpretation: REGIME_STABLE = the candidate behaves the same way (same edge or no edge) across regimes; REGIME_STABLE_LOSS = the candidate loses money in every regime mix (stable losses, not an edge, and the verdict must be read alongside the medians); REGIME_DEPENDENT = results swing strongly across regimes relative to the coin-flip null (fits one regime); CONSISTENT_WITH_NOISE = indistinguishable from noise in every segment.
+
+=== 6. Synthetic perturbation sweep (lookback 3 / 5 / 10) ===
+  param sets: [(('lookback', 2.5),), (('lookback', 5.0),), (('lookback', 10.0),)]
+  candidate medians: [-0.004, -0.004, -0.004]
+  baseline (lookback=5): -0.004
+  coin-flip null baseline: -0.001
+  baseline vs null (sample-calibrated tol 0.0500): True
+  baseline vs null (fixed tol 0.05): True
+
+determinism: r1 == r2: True
+
+artifact written to: /home/runner/work/X/X/state/check_artifacts/momentum_results.json
+NOTE: research/simulation only. No live trading or production execution. Momentum test on AMZN/JPM + universe: exploratory simulation.
+[0m
+[0m← [0mWrite state/campaign/runs/49949806269/agents/agent_02.json
+Wrote file successfully.
+[0m
+Task completed successfully.
