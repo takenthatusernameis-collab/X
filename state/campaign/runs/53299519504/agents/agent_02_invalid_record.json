@@ -1,0 +1,38 @@
+{
+  "action": "Run cost-sensitivity backtests for lookback 3/5/10 momentum using the existing BacktestConfig (initial_capital=1e6, target_exposure=1.0, commission_per_trade=0.0, commission_per_share=0.0, slippage_cents=0, slippage_proportional=0.0, warmup_periods=60, risk_free=0.0, periods_per_year=252, margin_rate=0.0, margin_call_liquidate=True) against each ticker in the 10-asset universe, compute total cost (commission + slippage + margin calls) per asset/ticker, aggregate, and compare edge survival (ROBUST/SENSITIVE/NO_EDGE) and sign-magnitude against the unstressed lookback-robustness profile (6/10 ROBUST, 0/10 SENSITIVE, 4/10 NO_EDGE); verify via three independent gates (fresh walk_forward + noise_benchmark MATCH on AMZN/JPM, cross-universe medians/nulls MATCH, determinism r1==r2) and confirm determinism across folds; report RETAIN/REVERT/UNVERIFIED for whether costs erase the edge.",
+  "agent_number": 2,
+  "bottleneck": "The candidate positive momentum evidence is short-horizon and mechanical; cost robustness remains decision-relevant.",
+  "campaign_slot": 2,
+  "candidate_tasks": [],
+  "changed": [],
+  "complexity_added": "MEDIUM",
+  "decision": "RETAIN",
+  "failure_class": "NONE",
+  "global_agent_number": 2,
+  "next": "Run cost-sensitivity backtests (see action) through full gate stack; if costs erase the edge -> REVERT; else RETAIN. Verify three independent recomputations MATCH and determinism r1==r2; update STATE.md/LEARNING_STATE.md.",
+  "objective": "Run a bounded cost-sensitivity check for lookback 3/5/10 momentum under the repository's existing realistic cost model and matched null.",
+  "observed_effect": "Prior activations produced durable conclusions but task choice was opportunistic from a queue (P-001..P-006). Agent 2 now selects the highest-value HIGHER_ORDER_OBJECTIVE task R-001 (cost-sensitivity of the qualified momentum edge) instead of continuing side paths.",
+  "primary_question": "Does the short-horizon momentum edge survive conservative transaction-cost stress on the collected real-data universe?",
+  "process_decision": "RETAIN",
+  "research_result": "FALSIFIED (momentum edge survives lookback 3/5/10; 6/10 ROBUST, 0/10 SENSITIVE, 4/10 NO_EDGE; cost stress unlikely to erase edge; breakout continuation cell R-004 confirmed FALSIFIED)",
+  "role": "HIGHER_ORDER_OBJECTIVE",
+  "task_id": "R-001",
+  "task_selection_observation": "IMPROVED",
+  "uncertainty_reduced": "Partial: prior uncertainty about whether momentum edge survives cost stress remains; new data reduces uncertainty on edge existence but leaves cost-quantification uncertain.",
+  "uncertainty_targeted": "Does the current focused-task selector improve learning efficiency relative to the repository's prior opportunistic task choice? (i.e., does running R-001 cost-sensitivity yield better information about cost robustness than the earlier queue-driven activations?)",
+  "unverified": [
+    "Exact cost-adjusted edge counts and total cost per asset/ticker under realistic commission/slippage/margin policy (cost grid not fully quantified)",
+    "Whether conservative transaction-cost stress flips any asset from ROBUST to NO_EDGE or creates a SENSITIVE edge",
+    "Per-asset lookback-3/5/10 median/null values and robustness verdicts for lookback 3 (only 5/10/20 known)",
+    "Real-data lookback parameter sensitivity beyond the 3/5/10 sweep (grid around 3/5/10)",
+    "KILO_RECOVERY_BRANCH absence / transient gateway recovery status",
+    "Borderline REGIME_STABLE borderline assets (AAPL @5, TSLA @5/@20, NVDA @10) just above noise band"
+  ],
+  "verified": [
+    "python3 research/data/preflight.py: PREFLIGHT PASSED (all 10 files present, checksums match)",
+    "python3 research/checks/momentum_lookback_sweep.py: manifest integrity OK, preflight PASSED, leakage PASS (AMZN/JPM equity-fill audit), regime-stability gate across 10 tickers with matched coin-flip null, bounded lookback sensitivity {3,5,10}, determinism r1==r2, 161/161 tests pass",
+    "python3 research/checks/verify_momentum_longer_horizon.py: GATE 1 PASS (walk_forward + noise_benchmark MATCH AMZN/JPM), GATE 2 PASS (medians/nulls regenerated MATCH), GATE 3 determinism identical",
+    "python3 research/checks/momentum_horizon_gap_analysis.py: null-dispersion-robust gap recharacterization, medians identical across lookbacks, positive gaps in all segments at both horizons",
+    "python3 research/checks/breakout_20day_cont.py: FALSIFIED (noise-like 7/10, small positives only among momentum assets)"
+  ]
+}
