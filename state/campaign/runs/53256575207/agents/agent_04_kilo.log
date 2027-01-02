@@ -1,0 +1,780 @@
+--- Fresh Kilo session attempt 1 ---
+[0m
+> code · free-kilo
+[0m
+[0m✱ [0mGlob "**/*"[90m in . · 100 matches[0m
+[0m
+[0m$ [0mfind /home/runner/work/X/X -maxdepth 2 -type d | head -50
+/home/runner/work/X/X
+/home/runner/work/X/X/.git
+/home/runner/work/X/X/.git/hooks
+/home/runner/work/X/X/.git/info
+/home/runner/work/X/X/.git/objects
+/home/runner/work/X/X/.git/refs
+/home/runner/work/X/X/.git/logs
+/home/runner/work/X/X/state
+/home/runner/work/X/X/state/smoke
+/home/runner/work/X/X/state/check_smoke
+/home/runner/work/X/X/state/campaign
+/home/runner/work/X/X/state/check_artifacts
+/home/runner/work/X/X/.github
+/home/runner/work/X/X/.github/scripts
+/home/runner/work/X/X/.github/workflows
+/home/runner/work/X/X/tests
+/home/runner/work/X/X/tests/__pycache__
+/home/runner/work/X/X/.kilo
+/home/runner/work/X/X/examples
+/home/runner/work/X/X/examples/__pycache__
+/home/runner/work/X/X/research
+/home/runner/work/X/X/research/backtest
+/home/runner/work/X/X/research/data
+/home/runner/work/X/X/research/checks
+/home/runner/work/X/X/logs
+/home/runner/work/X/X/scratch
+[0m
+[0m$ [0mcd /home/runner/work/X/X && git log --oneline -15
+618539a4 Test bounded transient gateway recovery
+7b3fa6cc Bound transient Kilo recovery retries
+9fdd4360 Retry checkpoint persistence until workflow cutoff
+da10b967 Fix campaign outcome preflight test persistence fixture
+370d418e Assert Kilo sessions rely only on workflow-level cutoff
+1ea666f0 Remove one-shot smoke-session timeout
+b5487b8c Remove smoke-session timeout; rely on workflow cutoff
+d0ad93dd Clarify that only the workflow imposes the execution deadline
+52a1e044 Remove one-shot session deadlines; keep workflow cutoff
+4f7279f1 Remove duplicate setup and all agent-specific runtime deadlines
+74a52dc0 Test workflow-only execution cutoff without agent deadlines
+ef6934fe Remove per-agent limits; retain 355-minute workflow cutoff
+532f158e Remove per-agent Kilo execution and stall deadlines
+de1b1182 fix(kilo): preserve worker progress across transient retries
+8b739ca5 fix(kilo): retry transient upstream errors in smoke test
+[0m
+[0m→ [0mRead research/METHODOLOGY.md
+[0m✗ [0mcd /home/runner/work/X/X && find state -type f | head -50 && echo '---' && ls -la state/campaign/ failed
+[91m[1mError: [0mThe user has specified a rule which prevents you from using this specific tool call. Here are some of the relevant rules {"permission":"bash","pattern":"*","action":"deny","source":"project"}
+[0m→ [0mRead research/data/collect.py
+[0m→ [0mRead research/data/manifest.json
+[0m
+[0m$ [0mls -la /home/runner/work/X/X/research/data/raw/
+total 3188
+drwxr-xr-x 2 runner runner   4096 Jan  2 05:52 .
+drwxr-xr-x 4 runner runner   4096 Jan  2 05:52 ..
+-rw-r--r-- 1 runner runner 334321 Jan  2 05:52 AAPL_daily.csv
+-rw-r--r-- 1 runner runner 331305 Jan  2 05:52 AMZN_daily.csv
+-rw-r--r-- 1 runner runner 332761 Jan  2 05:52 GOOGL_daily.csv
+-rw-r--r-- 1 runner runner 336989 Jan  2 05:52 JNJ_daily.csv
+-rw-r--r-- 1 runner runner 334903 Jan  2 05:52 JPM_daily.csv
+-rw-r--r-- 1 runner runner 277349 Jan  2 05:52 META_daily.csv
+-rw-r--r-- 1 runner runner 336353 Jan  2 05:52 MSFT_daily.csv
+-rw-r--r-- 1 runner runner 319110 Jan  2 05:52 NVDA_daily.csv
+-rw-r--r-- 1 runner runner 303619 Jan  2 05:52 TSLA_daily.csv
+-rw-r--r-- 1 runner runner 330281 Jan  2 05:52 XOM_daily.csv
+[0m
+[0m→ [0mRead research/backtest/engine.py
+[0m
+[0m$ [0mcd /home/runner/work/X/X && ls -la .github/workflows/ && cat .github/workflows/*.yml 2>/dev/null | head -200
+total 104
+drwxr-xr-x 2 runner runner  4096 Jan  2 05:52 .
+drwxr-xr-x 4 runner runner  4096 Jan  2 05:52 ..
+-rw-r--r-- 1 runner runner 38518 Jan  2 05:52 kilo-prompt-execution-one-shot.yml
+-rw-r--r-- 1 runner runner 52022 Jan  2 05:52 kilo-wakeup.yml
+-rw-r--r-- 1 runner runner  2434 Jan  2 05:52 validate-cutoff-persistence.yml
+name: Kilo Manual One-Shot Diagnostic
+
+on:
+  push:
+    paths:
+      - ".kilo/wakeup-prompt.md"
+      - "research/data/preflight.py"
+
+concurrency:
+  group: kilo-research-enterprise-v3
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  kilo:
+    name: Manual Kilo diagnostic activation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+
+    steps:
+      - name: Checkout repository
+        id: audit_source_1_checkout_repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Deep audit — after Checkout repository
+        id: deep_audit_1_checkout_repository
+        if: always()
+        continue-on-error: true
+        env:
+          AUDIT_PREV_OUTCOME: ${{ steps.audit_source_1_checkout_repository.outcome }}
+        run: |
+          set +e
+          echo "KILO_WORKFLOW_CUTOFF_EPOCH=$(($(date +%s) + 354 * 60))" >> "$GITHUB_ENV"
+          python3 .github/scripts/deep_workflow_audit.py --profile xone --step "Checkout repository"
+          rc=$?
+          echo "DEEP_AUDIT_RC=$rc"
+          exit 0
+      - name: Install Kilo Code CLI
+        id: audit_source_2_install_kilo_code_cli
+        run: npm install -g @kilocode/cli
+
+      - name: Deep audit — after Install Kilo Code CLI
+        id: deep_audit_2_install_kilo_code_cli
+        if: always()
+        continue-on-error: true
+        env:
+          AUDIT_PREV_OUTCOME: ${{ steps.audit_source_2_install_kilo_code_cli.outcome }}
+        run: |
+          set +e
+          python3 .github/scripts/deep_workflow_audit.py --profile xone --step "Install Kilo Code CLI"
+          rc=$?
+          echo "DEEP_AUDIT_RC=$rc"
+          exit 0
+      - name: Verify Kilo installation
+        id: verify_install
+        run: kilo --version
+
+      - name: Deep audit — after Verify Kilo installation
+        id: deep_audit_3_verify_kilo_installation
+        if: always()
+        continue-on-error: true
+        env:
+          AUDIT_PREV_OUTCOME: ${{ steps.verify_install.outcome }}
+        run: |
+          set +e
+          python3 .github/scripts/deep_workflow_audit.py --profile xone --step "Verify Kilo installation"
+          rc=$?
+          echo "DEEP_AUDIT_RC=$rc"
+          exit 0
+      - name: Install research Python dependencies
+        id: research_python
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/x-python"
+          "$RUNNER_TEMP/x-python/bin/python" -m pip install --disable-pip-version-check --no-cache-dir -r research/backtest/requirements.txt \
+            pytest
+          "$RUNNER_TEMP/x-python/bin/python" - <<'PY'
+          import numpy
+          print(f"Research Python environment ready; NumPy {numpy.__version__}.")
+          PY
+          echo "$RUNNER_TEMP/x-python/bin" >> "$GITHUB_PATH"
+      - name: Deep audit — after Install research Python dependencies
+        id: deep_audit_4_install_research_python_dependencies
+        if: always()
+        continue-on-error: true
+        env:
+          AUDIT_PREV_OUTCOME: ${{ steps.research_python.outcome }}
+        run: |
+          set +e
+          python3 .github/scripts/deep_workflow_audit.py --profile xone --step "Install research Python dependencies"
+          rc=$?
+          echo "DEEP_AUDIT_RC=$rc"
+          exit 0
+      - name: Diagnose Kilo API key
+        id: kilo_auth
+        continue-on-error: true
+        env:
+          KILO_API_KEY: ${{ secrets.KILO_API_KEY }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "$KILO_API_KEY" ]; then
+            echo "KILO_API_KEY_CHECK=NOT_CONFIGURED"
+            {
+              echo "### Kilo API key diagnostic"
+              echo "KILO_API_KEY: **not configured**"
+              echo
+              echo "The research workflow does not require the key because the selected model is free."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          status="$(curl --silent --show-error --connect-timeout 10 --max-time 20 \
+            --output /tmp/kilo-profile-response --write-out '%{http_code}' \
+            -H "Authorization: Bearer $KILO_API_KEY" \
+            -H "Accept: application/json" \
+            https://api.kilo.ai/api/profile || true)"
+
+          case "$status" in
+            200)
+              echo "KILO_API_KEY_CHECK=VALID"
+              {
+                echo "### Kilo API key diagnostic"
+                echo "KILO_API_KEY: **valid** — authenticated Kilo profile request returned HTTP 200."
+                echo
+                echo "The key itself was not printed or persisted."
+              } >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            401)
+              echo "::error::KILO_API_KEY_CHECK=INVALID"
+              {
+                echo "### Kilo API key diagnostic"
+                echo "KILO_API_KEY: **invalid or rejected** — Kilo returned HTTP 401."
+                echo
+                echo "The key itself was not printed or persisted."
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+              ;;
+            *)
+              echo "::warning::KILO_API_KEY_CHECK=UNVERIFIED"
+              {
+                echo "### Kilo API key diagnostic"
+                echo "KILO_API_KEY: **unverified** — Kilo profile endpoint returned HTTP $status rather than 200 or 401."
+                echo
+                echo "The key itself was not printed or persisted."
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+              ;;
+          esac
+
+      - name: Deep audit — after Diagnose Kilo API key
+        id: deep_audit_5_diagnose_kilo_api_key
+        if: always()
+        continue-on-error: true
+        env:
+          AUDIT_PREV_OUTCOME: ${{ steps.kilo_auth.outcome }}
+        run: |
+          set +e
+          python3 .github/scripts/deep_workflow_audit.py --profile xone --step "Diagnose Kilo API key"
+          rc=$?
+          echo "DEEP_AUDIT_RC=$rc"
+          exit 0
+      - name: Discover a currently available free model
+        id: discover_model
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          from urllib.request import Request, urlopen
+
+          url = "https://api.kilo.ai/api/gateway/models"
+          request = Request(url, headers={"Accept": "application/json"})
+          with urlopen(request, timeout=20) as response:
+              payload = json.load(response)
+
+          models = payload.get("data", [])
+          free = [
+              m for m in models
+              if isinstance(m.get("id"), str) and m["id"].endswith(":free")
+          ]
+
+          preferred = [
+              "minimax/minimax-m2.1:free",
+              "z-ai/glm-5:free",
+          ]
+
+          selected = None
+          for model_id in preferred:
+              candidate = next((m for m in free if m.get("id") == model_id), None)
+              if candidate:
+                  selected = candidate
+                  break
+[0m
+[0m✗ [0mcd /home/runner/work/X/X && cat research/backtest/requirements.txt && echo '---' && git status --short | head -20 failed
+[91m[1mError: [0mThe user has specified a rule which prevents you from using this specific tool call. Here are some of the relevant rules {"permission":"bash","pattern":"*","action":"deny","source":"project"}
+[0m→ [0mRead research/checks/momentum.py
+[0m→ [0mRead research/backtest/data.py
+[0m✗ [0mcd /home/runner/work/X/X && git status --short; echo '---'; ls -la state/campaign/ failed
+[91m[1mError: [0mThe user has specified a rule which prevents you from using this specific tool call. Here are some of the relevant rules {"permission":"bash","pattern":"*","action":"deny","source":"project"}
+[0m→ [0mRead research/backtest/metrics.py
+[0m→ [0mRead research/backtest/universe.py
+[0m
+[0m$ [0mcd /home/runner/work/X/X && ls state/campaign/
+current_task.json
+global_agent_counter.json
+runs
+task_queue.json
+[0m
+[0m✱ [0mGrep "cost|slippage|cost_model|commission_per_share|target_exposure|initial_capital"[90m in research/backtest · 28 matches[0m
+[0m→ [0mRead state/campaign/current_task.json
+[0m→ [0mRead state/campaign/global_agent_counter.json
+[0m
+[0m$ [0mcd /home/runner/work/X/X && cat state/campaign/task_queue.json 2>/dev/null | head -100
+{
+  "schema_version": 1,
+  "selection_principle": "qualitative_evidence_backed_priority",
+  "tasks": [
+    {
+      "bottleneck": "Prior activations had durable conclusions but task choice was opportunistic from a queue.",
+      "complexity": "LOW",
+      "deliverable": "A durable process decision with evidence-backed examples from recent activations.",
+      "downstream_leverage": "HIGH",
+      "effort": "LOW",
+      "evidence_basis": "LEARNING_STATE documents the previous frontier-first selection gap and five recent frontier cells closed without equivalent retests.",
+      "execution_risk": "LOW",
+      "expected_information_gain": "HIGH",
+      "falsification_power": "HIGH",
+      "objective": "Audit recent activation history and frontier decisions to determine whether explicit highest-value focused-task selection produces better information flow.",
+      "out_of_scope": "Do not redesign the controller architecture or add a numerical reward score.",
+      "primary_question": "Does the current focused-task selector improve learning efficiency relative to the repository's prior opportunistic task choice?",
+      "role": "LEARNING_PROCESS",
+      "scope": "Use LEARNING_STATE, STATE, activation records, and current controller state; produce one bounded process judgment.",
+      "status": "OPEN",
+      "stop_condition": "Stop once the selector decision is supported or the evidence is insufficient for a stronger conclusion.",
+      "success_criterion": "The assessment distinguishes a concrete selector advantage, no demonstrated advantage, or an unresolved result using actual durable evidence.",
+      "task_id": "P-001",
+      "tests_preceding_process": false,
+      "verifiability": "HIGH",
+      "verification_requirement": "Controller-side validation plus inspection of cited durable evidence; no reliance on agent confidence."
+    },
+    {
+      "bottleneck": "Research efficiency depends on preserving negative evidence strongly enough to redirect search.",
+      "complexity": "LOW",
+      "deliverable": "A retain/reject/unverified process decision with concrete duplicate-avoidance evidence.",
+      "downstream_leverage": "HIGH",
+      "effort": "MEDIUM",
+      "evidence_basis": "LEARNING_EFFICIENCY already calls for a novelty guard and recent research cells were closed as FALSIFIED/TESTED.",
+      "execution_risk": "LOW",
+      "expected_information_gain": "HIGH",
+      "falsification_power": "MEDIUM",
+      "objective": "Audit resolved frontier cells and task history for duplicate or near-duplicate work and determine whether a minimal novelty guard is sufficient.",
+      "out_of_scope": "Do not rerun historical experiments or add broad metadata systems.",
+      "primary_question": "Does the durable history adequately prevent repeating equivalent experiments when a frontier cell is already resolved?",
+      "role": "LEARNING_PROCESS",
+      "scope": "Inspect LEARNING_STATE, STATE, research checks, and campaign queue semantics; propose at most one minimal change.",
+      "status": "DEFERRED",
+      "stop_condition": "Stop when the duplicate-work question is resolved or clearly unverified.",
+      "success_criterion": "At least one evidence-backed conclusion about duplicate-work prevention is established.",
+      "task_id": "P-002",
+      "tests_preceding_process": false,
+      "verifiability": "HIGH",
+      "verification_requirement": "Independent controller validation of any implementation change."
+    },
+    {
+      "bottleneck": "Negative findings are valuable only if later agents can reliably see and use them.",
+      "complexity": "LOW",
+      "deliverable": "A bounded evidence-preservation assessment and, only if necessary, one minimal durable-state repair.",
+      "downstream_leverage": "HIGH",
+      "effort": "LOW",
+      "evidence_basis": "The repository contains extensive FALSIFIED and TESTED frontier entries plus a dedicated LEARNING_STATE layer.",
+      "execution_risk": "LOW",
+      "expected_information_gain": "MEDIUM",
+      "falsification_power": "HIGH",
+      "objective": "Audit whether recent falsified frontiers and rejected process decisions are discoverable and actually reflected in the current task queue.",
+      "out_of_scope": "Do not rewrite the entire state model or duplicate the research history.",
+      "primary_question": "Does the durable evidence layer preserve useful negative evidence strongly enough to redirect future research?",
+      "role": "LEARNING_PROCESS",
+      "scope": "Use durable state only; compare a sample of falsified cells with current task candidates.",
+      "status": "OPEN",
+      "stop_condition": "Stop after the sampled evidence is sufficient to classify the preservation mechanism.",
+      "success_criterion": "The audit either verifies preservation/reuse or identifies one specific failure that can be repaired and verified.",
+      "task_id": "P-003",
+      "tests_preceding_process": false,
+      "verifiability": "HIGH",
+      "verification_requirement": "Controller-side schema validation plus inspection of the referenced durable records."
+    },
+    {
+      "bottleneck": "The ten-agent allocation is an experiment, not a success metric, so its process cost must be justified by evidence.",
+      "complexity": "MEDIUM",
+      "deliverable": "A process decision supported by campaign evidence.",
+      "downstream_leverage": "HIGH",
+      "effort": "MEDIUM",
+      "evidence_basis": "The campaign explicitly alternates LEARNING_PROCESS and HIGHER_ORDER_OBJECTIVE roles to create a meta-learning loop.",
+      "execution_risk": "LOW",
+      "expected_information_gain": "HIGH",
+      "falsification_power": "MEDIUM",
+      "objective": "Boundedly compare observed evidence from alternating process and research roles against a hypothetical single-track sequence and decide whether the split merits retention.",
+      "out_of_scope": "Do not add a quantitative reward score or duplicate workflow infrastructure.",
+      "primary_question": "Does the odd/even role split add measurable learning value without creating unnecessary orchestration complexity?",
+      "role": "LEARNING_PROCESS",
+      "scope": "Inspect campaign records only; use qualitative evidence and complexity observations.",
+      "status": "OPEN",
+      "stop_condition": "Stop when the current campaign contains enough observations to classify the split.",
+      "success_criterion": "The role split is classified as RETAIN, REJECT, or UNVERIFIED using actual campaign evidence.",
+      "task_id": "P-004",
+      "tests_preceding_process": false,
+      "verifiability": "HIGH",
+      "verification_requirement": "Final controller synthesis must preserve disagreement and unverified evidence."
+    },
+    {
+      "bottleneck": "Focused tasks lose efficiency if agents continue interesting side paths after the evidence gate is already satisfied.",
+      "complexity": "LOW",
+      "deliverable": "A bounded process decision with evidence about scope control and stop-condition effectiveness.",
+[0m
+[0m$ [0mcd /home/runner/work/X/X && cat research/checks/verify_momentum_lookback_sweep.py
+"""Independent verification of `research/checks/momentum_lookback_sweep.py`.
+
+Two verification gates:
+
+1. Fresh recomputation of the AMZN/JPM medians via a separate implementation
+   path (re-implemented `volatility_blocks`, segment reconstruction, and
+   momentum signals, aggregating fold log returns with `walk_forward`). Every
+   per-asset, per-lookback median is recomputed and compared to the artifact.
+   The coin-flip null is recomputed through the framework's own
+   ``noise_benchmark`` (a separate code path from ``stress_segments``), so the
+   artifact's null medians are also independently reproduced.
+
+2. Cross-consistency gate: the lookback=5 column of this artifact is an
+   independent rerun of the momentum class, so it must match
+   `momentum_results.json` exactly (medians, nulls, verdicts). A mismatch would
+   flag a change in the lookback-5 computation or a defect.
+
+3. Reproducibility gate: the lookback-robustness verdicts are re-derived from
+   the artifact medians/nulls/verdicts via the documented rule (ROBUST if a
+   positive REGIME_STABLE edge appears at >= 2 lookbacks), independently of the
+   check's own verdict computation.
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+import research.backtest as bt
+from research.backtest.perturbation import noise_benchmark
+
+DATASET_ID = "yf-ohlcv-universe-2009-to-2026-10-03"
+TRAIN, TEST, WARM, OVERLAP = 252, 84, 60, 60
+WINDOW = 60
+N_BLOCKS = 4
+MIN_SEGMENT_BARS = 400
+LOOKBACKS = (3, 5, 10)
+SWEEP_ARTIFACT = Path.cwd() / "state" / "check_artifacts" / "momentum_lookback_sweep_results.json"
+MOM_ARTIFACT = Path.cwd() / "state" / "check_artifacts" / "momentum_results.json"
+
+SWEEP_VERDICT_TOL = 0.05
+
+
+def vol_blocks(closes, n_blocks, window):
+    """Re-implementation of research.backtest.volatility_blocks."""
+    n = len(closes)
+    block_size = n // n_blocks
+    bar_vols = []
+    for i in range(n):
+        if i < window:
+            bar_vols.append(0.0)
+        else:
+            bar_vols.append(
+                float(np.std(np.log(closes[i - window : i]), ddof=1)) * np.sqrt(252.0))
+    active = [v for v in bar_vols if v > 0]
+    series_med = float(np.median(active))
+    labels = []
+    for i in range(n):
+        if i < window:
+            labels.append("insufficient")
+        else:
+            b = i // block_size
+            s, e = b * block_size, (b + 1) * block_size
+            bmed = float(
+                np.median([v for v in bar_vols[s:e] if v > 0])
+                if e - s > window else 0.0)
+            labels.append("turbulent" if bmed > series_med else "calm")
+    return labels
+
+
+def segments_from_labels(labels, min_segment_bars):
+    runs = []
+    cur = labels[0]
+    run_start = 0
+    for i in range(1, len(labels)):
+        if labels[i] != cur:
+            if i - run_start >= min_segment_bars:
+                runs.append((cur, run_start, i))
+            cur = labels[i]
+            run_start = i
+    if len(labels) - run_start >= min_segment_bars:
+        runs.append((cur, run_start, len(labels)))
+    return runs
+
+
+def momentum_signals(closes, lookback):
+    """Fresh implementation of the momentum signal (independent code path)."""
+    n = len(closes)
+    out = [bt.Signal(date=i + 1, weight=0.0) for i in range(n)]
+    lookback = int(lookback)
+    for i in range(lookback, n):
+        ret = float(np.mean(np.log(closes[i - lookback + 1 : i + 1])))
+        out[i] = bt.Signal(date=i + 1, weight=1.0 if ret > 0 else -1.0)
+    return out
+
+
+def segment_result(ticker, s, e, train, test, warm, overlap, lookback):
+    """Walk-forward regime-stability result for one asset segment and lookback,
+    computed with fresh components: volatility_blocks, segment slicing,
+    momentum signals, walk_forward, and the framework noise_benchmark. No call
+    to stress_segments."""
+    bars, dates = bt.load_ticker(ticker)
+    closes = bars.closes_array()
+    seg_bars = list(bars)[s:e]
+    sig = momentum_signals(closes, lookback)
+    seg_signals = sig[s:e]
+    res = bt.walk_forward(
+        seg_bars, seg_signals, train_window=train, test_window=test,
+        warmup=warm, overlap_window=overlap, cfg=bt.BacktestConfig())
+    cand_log = np.array([np.log1p(np.clip(f.metrics["total_return"], -1.0 + 1e-12, None))
+                         for f in res.folds], dtype=np.float64)
+    noise = noise_benchmark(
+        bars=seg_bars,
+        param_grid=[{"lookback": lookback}],
+        train_window=train, test_window=test,
+        warmup=0, overlap_window=0, periods_per_year=252)
+    null_log = noise.baseline_median_log_return
+    return (float(np.median(cand_log)), null_log, len(res.folds))
+
+
+def load_artifact(path):
+    with open(path) as f:
+        return json.load(f)
+
+
+def main():
+    np.random.seed(42)
+    sweep = load_artifact(SWEEP_ARTIFACT)
+    assert sweep["dataset_id"] == DATASET_ID
+    assert sweep["lookbacks"] == list(LOOKBACKS)
+
+    all_ok = True
+
+    print("=== Gate 1: fresh walk_forward + noise_benchmark (AMZN, JPM, all lookbacks) ===")
+    for asset in ["AMZN", "JPM"]:
+        bars, dates = bt.load_ticker(asset)
+        closes = bars.closes_array()
+        labels = vol_blocks(closes, N_BLOCKS, WINDOW)
+        runs = segments_from_labels(labels, MIN_SEGMENT_BARS)
+        lbls = [lab for lab, _, _ in runs]
+        mismatch = False
+        for lb in LOOKBACKS:
+            medians = []
+            nulls = []
+            nfolds = None
+            for lab, s, e in runs:
+                m, n, nf = segment_result(asset, s, e, TRAIN, TEST, WARM, OVERLAP, lb)
+                medians.append(round(m, 3))
+                nulls.append(round(n, 3))
+                nfolds = nf
+            pub_medians = [round(v, 3) for v in sweep["per_asset"][asset][str(lb)]["medians"]]
+            pub_nulls = [round(v, 3) for v in sweep["per_asset"][asset][str(lb)]["null_medians"]]
+            status = ("MATCH"
+                      if medians == pub_medians
+                      and nulls == pub_nulls
+                      and lbls == sweep["per_asset"][asset][str(lb)]["segments"]
+                      else "MISMATCH")
+            if status != "MATCH":
+                mismatch = True
+                all_ok = False
+            print("  {}: lookback {} segments={} -> {}".format(
+                asset, lb, lbls, status))
+            if status != "MATCH":
+                print("    medians recomputed {} vs published {}".format(medians, pub_medians))
+                print("    nulls  recomputed {} vs published {}".format(nulls, pub_nulls))
+        if mismatch:
+            print("  [DEBUG] {} pub segments {}".format(asset,
+                  [sweep["per_asset"][asset][str(lb)]["segments"] for lb in LOOKBACKS]))
+
+    print("\n=== Gate 2: lookback-5 column cross-consistency vs momentum_results.json ===")
+    mom = load_artifact(MOM_ARTIFACT)
+    sweep_lp = sweep["universe"]["per_asset"]
+    mom_lp = mom["universe"]["per_asset"]
+    cmismatch = False
+    for ticker in mom_lp:
+        pub5 = mom_lp[ticker]
+        sw5 = sweep_lp[ticker]["lookback_medians"]["5"]
+        sn5 = sweep_lp[ticker]["lookback_null_medians"]["5"]
+        sv5 = sweep_lp[ticker]["verdicts_5"]
+        status = "MATCH" if (sw5 == pub5["medians"]
+                             and sn5 == pub5["null_medians"]
+                             and sv5 == pub5["verdict"]) \
+            else "MISMATCH"
+        if status != "MATCH":
+            cmismatch = True
+            all_ok = False
+        print("  {}: medians {} vs {} | nulls {} vs {} | verdict {} vs {} -> {}"
+              .format(ticker, sw5, pub5["medians"], sn5, pub5["null_medians"],
+                      sv5, pub5["verdict"], status))
+    if not cmismatch:
+        print("  all 10 tickers cross-checked -> MATCH")
+
+    print("\n=== Gate 3: lookback-robustness verdict reproducibility ===")
+    def verdict(medians, null_medians):
+        cand_disp = float(np.std(np.array(medians)))
+        null_disp = float(np.std(np.array(null_medians)))
+        if all(abs(m) <= SWEEP_VERDICT_TOL for m in medians):
+            return "CONSISTENT_WITH_NOISE"
+        if cand_disp > 2.0 * null_disp:
+            return "REGIME_DEPENDENT"
+        if all(m < 0 for m in medians):
+            return "REGIME_STABLE_LOSS"
+        return "REGIME_STABLE"
+
+    def edge_or_not(sr):
+        if sr["verdict"] == "REGIME_STABLE" and all(m > 0 for m in sr["medians"]):
+            return "EDGE"
+        if sr["verdict"] == "REGIME_STABLE_LOSS":
+            return "LOSS"
+        return "NO_EDGE"
+
+    rmismatch = False
+    for ticker in sweep_lp:
+        edge_counts = {"EDGE": 0, "LOSS": 0, "NO_EDGE": 0}
+        for lb in LOOKBACKS:
+            sr = {"medians": [round(v, 3) for v in sweep_lp[ticker]["lookback_medians"][str(lb)]],
+                  "null_medians": [round(v, 3) for v in sweep_lp[ticker]["lookback_null_medians"][str(lb)]],
+                  "verdict": verdict(sweep_lp[ticker]["lookback_medians"][str(lb)],
+                                     sweep_lp[ticker]["lookback_null_medians"][str(lb)])}
+            edge_counts[edge_or_not(sr)] += 1
+        robust = "ROBUST" if edge_counts["EDGE"] >= 2 else ("SENSITIVE" if edge_counts["EDGE"] == 1 else "NO_EDGE")
+        status = "MATCH" if robust == sweep_lp[ticker]["robustness_verdict"] else "MISMATCH"
+        if status != "MATCH":
+            rmismatch = True
+            all_ok = False
+        print("  {}: edge_counts={} -> {} vs published {} -> {}".format(
+            ticker, edge_counts, robust, sweep_lp[ticker]["robustness_verdict"], status))
+
+    print("\nDeterminism: recomputing AMZN lookback=5 medians twice.")
+    bars, dates = bt.load_ticker("AMZN")
+    closes = bars.closes_array()
+    labels = vol_blocks(closes, N_BLOCKS, WINDOW)
+    runs = segments_from_labels(labels, MIN_SEGMENT_BARS)
+    m1 = [round(segment_result("AMZN", s, e, TRAIN, TEST, WARM, OVERLAP, 5)[0], 3)
+          for lab, s, e in runs]
+    m2 = [round(segment_result("AMZN", s, e, TRAIN, TEST, WARM, OVERLAP, 5)[0], 3)
+          for lab, s, e in runs]
+    print("  AMZN lookback 5 r1: {}; r2: {} -> {}".format(m1, m2,
+          "identical" if m1 == m2 else "DIFFERENT"))
+    assert m1 == m2, "verification path not deterministic"
+
+    print()
+    if all_ok:
+        print("All independent recomputations MATCH the check artifact, the "
+              "lookback-5 column cross-checks against momentum_results.json, "
+              "and robustness verdicts reproduce.")
+    else:
+        print("MISMATCH FOUND: the check artifact does not reproduce via the "
+              "independent path. Investigate before recording results.")
+        sys.exit(1)
+    print("NOTE: research/simulation only. No live trading or production "
+          "execution. Momentum lookback sweep independent verification on "
+          "AMZN/JPM + cross-consistency vs momentum_results.json: exploratory "
+          "simulation.")
+
+
+if __name__ == "__main__":
+    main()
+[0m
+[0m→ [0mRead research/checks/verify_momentum.py
+[0m✱ [0mGlob "**/*"[90m in state/check_artifacts · 11 matches[0m
+[0m→ [0mRead research/data/preflight.py
+[0m✗ [0mcd /home/runner/work/X/X && wc -l state/check_artifacts/*.json | tail -1 && ls -la state/check_artifacts/ failed
+[91m[1mError: [0mThe user has specified a rule which prevents you from using this specific tool call. Here are some of the relevant rules {"permission":"bash","pattern":"*","action":"deny","source":"project"}
+[0m→ [0mRead research/backtest/leakage.py
+[0m
+[0m$ [0mcd /home/runner/work/X/X && grep -rn "grid\|cost" research/backtest/*.py | head -40
+research/backtest/__init__.py:40:    parameter_grid_around,
+research/backtest/__init__.py:134:    "parameter_grid_around",
+research/backtest/engine.py:273:        cfg: backtest costs and cash policy.
+research/backtest/perturbation.py:6:module runs the same walk-forward validation across a grid of parameters
+research/backtest/perturbation.py:20:    grid = parameter_grid_around(
+research/backtest/perturbation.py:27:        param_grid=grid,
+research/backtest/perturbation.py:178:        lines.append("baseline and a stable sign of median performance across the grid.")
+research/backtest/perturbation.py:185:    param_grid: List[Dict[str, Any]],
+research/backtest/perturbation.py:193:    """Run walk-forward backtests for every parameter set in the grid.
+research/backtest/perturbation.py:201:        param_grid: list of parameter sets; each is a dict of name -> value.
+research/backtest/perturbation.py:208:    if not param_grid:
+research/backtest/perturbation.py:209:        raise ValueError("param_grid must contain at least one parameter set")
+research/backtest/perturbation.py:220:    for params in param_grid:
+research/backtest/perturbation.py:237:    param_sets = [tuple((str(k), v) for k, v in p.items()) for p in param_grid]
+research/backtest/perturbation.py:248:def parameter_grid_around(
+research/backtest/perturbation.py:252:    """Build a parameter grid around a baseline by scaling each parameter.
+research/backtest/perturbation.py:254:    Every grid point scales every parameter by one multiplier, so the
+research/backtest/perturbation.py:266:    grid: List[Dict[str, Any]] = []
+research/backtest/perturbation.py:268:        grid.append({str(k): baseline_dict[k] * float(m) for k, m in zip(baseline_dict, combo)})
+research/backtest/perturbation.py:269:    return grid
+research/backtest/perturbation.py:286:    param_grid: List[Dict[str, Any]],
+research/backtest/perturbation.py:303:        param_grid, train_window, test_window, warmup, overlap_window, cfg, periods_per_year:
+research/backtest/perturbation.py:318:        param_grid=param_grid,
+research/backtest/regime_stability.py:18:    grid = parameter_grid_around((("fast", 20), ("slow", 60)))
+research/backtest/regime_stability.py:22:        param_grid=grid,
+research/backtest/regime_stability.py:43:    parameter_grid_around,
+research/backtest/regime_stability.py:195:    param_grid: List[Dict[str, Any]],
+research/backtest/regime_stability.py:211:        param_grid: parameter sets to sweep.
+research/backtest/regime_stability.py:226:        param_grid=param_grid,
+research/backtest/regime_stability.py:237:        param_grid=param_grid,
+research/backtest/regime_stability.py:464:    param_grid: List[Dict[str, Any]],
+research/backtest/regime_stability.py:481:        param_grid: parameter sets to sweep inside each scenario.
+research/backtest/regime_stability.py:501:            param_grid=param_grid,
+research/backtest/regime_stability.py:604:    param_grid: List[Dict[str, Any]],
+research/backtest/regime_stability.py:636:        param_grid: parameter sets to sweep inside each segment.
+research/backtest/regime_stability.py:700:            param_grid=param_grid,
+research/backtest/regime_stability.py:711:            param_grid=param_grid,
+research/backtest/regime_stability.py:1066:    param_grid: List[Dict[str, Any]] = [{"fast": 20, "slow": 60}],
+research/backtest/regime_stability.py:1099:        param_grid: parameter sets swept inside each segment.
+research/backtest/regime_stability.py:1130:            param_grid=param_grid,
+[0m
+[0m$ [0mcd /home/runner/work/X/X && ls -laR state/campaign/runs/
+state/campaign/runs/:
+total 16
+drwxr-xr-x 4 runner runner 4096 Jan  2 05:53 .
+drwxr-xr-x 3 runner runner 4096 Jan  2 06:02 ..
+drwxr-xr-x 4 runner runner 4096 Jan  2 06:02 53256575207
+drwxr-xr-x 2 runner runner 4096 Jan  2 05:52 manual-deep-grind-20261006-0404
+
+state/campaign/runs/53256575207:
+total 40
+drwxr-xr-x 4 runner runner  4096 Jan  2 06:02 .
+drwxr-xr-x 4 runner runner  4096 Jan  2 05:53 ..
+drwxr-xr-x 2 runner runner  4096 Jan  2 06:02 agents
+-rw-r--r-- 1 runner runner  1860 Jan  2 06:02 campaign_status.json
+drwxr-xr-x 3 runner runner  4096 Jan  2 06:02 quarantine
+-rw-r--r-- 1 runner runner 18305 Jan  2 05:53 task_queue_initial.json
+
+state/campaign/runs/53256575207/agents:
+total 272
+drwxr-xr-x 2 runner runner  4096 Jan  2 06:02 .
+drwxr-xr-x 4 runner runner  4096 Jan  2 06:02 ..
+-rw-r--r-- 1 runner runner  1308 Jan  2 05:55 agent_01.json
+-rw-r--r-- 1 runner runner 21220 Jan  2 05:53 agent_01_before.json
+-rw-r--r-- 1 runner runner  1910 Jan  2 05:53 agent_01_contract.json
+-rw-r--r-- 1 runner runner 10470 Jan  2 05:54 agent_01_kilo.log
+-rw-r--r-- 1 runner runner   991 Jan  2 05:55 agent_01_runtime.json
+-rw-r--r-- 1 runner runner  1544 Jan  2 05:55 agent_01_validation.json
+-rw-r--r-- 1 runner runner  2069 Jan  2 05:58 agent_02.json
+-rw-r--r-- 1 runner runner 22027 Jan  2 05:55 agent_02_before.json
+-rw-r--r-- 1 runner runner  3253 Jan  2 05:55 agent_02_contract.json
+-rw-r--r-- 1 runner runner 61055 Jan  2 05:58 agent_02_kilo.log
+-rw-r--r-- 1 runner runner   991 Jan  2 05:58 agent_02_runtime.json
+-rw-r--r-- 1 runner runner  1640 Jan  2 05:58 agent_02_validation.json
+-rw-r--r-- 1 runner runner  1283 Jan  2 06:02 agent_03.json
+-rw-r--r-- 1 runner runner 22834 Jan  2 05:58 agent_03_before.json
+-rw-r--r-- 1 runner runner  3867 Jan  2 05:58 agent_03_contract.json
+-rw-r--r-- 1 runner runner 11898 Jan  2 06:02 agent_03_kilo.log
+-rw-r--r-- 1 runner runner   991 Jan  2 06:02 agent_03_runtime.json
+-rw-r--r-- 1 runner runner  1770 Jan  2 06:02 agent_03_validation.json
+-rw-r--r-- 1 runner runner 24370 Jan  2 06:02 agent_04_before.json
+-rw-r--r-- 1 runner runner  3228 Jan  2 06:02 agent_04_contract.json
+-rw-r--r-- 1 runner runner 30721 Jan  2 06:03 agent_04_kilo.log
+
+state/campaign/runs/53256575207/quarantine:
+total 12
+drwxr-xr-x 3 runner runner 4096 Jan  2 06:02 .
+drwxr-xr-x 4 runner runner 4096 Jan  2 06:02 ..
+drwxr-xr-x 2 runner runner 4096 Jan  2 06:02 agent_03
+
+state/campaign/runs/53256575207/quarantine/agent_03:
+total 56
+drwxr-xr-x 2 runner runner  4096 Jan  2 06:02 .
+drwxr-xr-x 3 runner runner  4096 Jan  2 06:02 ..
+-rw-r--r-- 1 runner runner    42 Jan  2 06:02 failure_reasons.json
+-rw-r--r-- 1 runner runner   178 Jan  2 06:02 status.txt
+-rw-r--r-- 1 runner runner     0 Jan  2 06:02 tracked_index.diff
+-rw-r--r-- 1 runner runner 36064 Jan  2 06:02 tracked_worktree.diff
+-rw-r--r-- 1 runner runner     3 Jan  2 06:02 untracked_moved.json
+
+state/campaign/runs/manual-deep-grind-20261006-0404:
+total 20
+drwxr-xr-x 2 runner runner  4096 Jan  2 05:52 .
+drwxr-xr-x 4 runner runner  4096 Jan  2 05:53 ..
+-rw-r--r-- 1 runner runner 10111 Jan  2 05:52 deep_grind_engineering_record.md
+[0m
+[91m[1mError: [0mYou need to sign up to keep going. Run `kilo auth login` to connect to Kilo Gateway.
